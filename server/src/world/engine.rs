@@ -9,7 +9,7 @@ use common::{
     monster::MonsterHandler,
     network::events::ClientCommand,
     path_finding::{astar::AStar, PathFinder, PathFindingStrategy},
-    utils::get_timestamp,
+    utils::unix_timestamp_ms,
     world::WorldMap,
     MapCoord, Position,
 };
@@ -142,7 +142,7 @@ impl WorldEngine {
                     Spawner::new(vec![PgSpecies::Crabedoeuf], MapCoord { x: 1, y: 0 }),
                 ],
                 wpl: Duration::from_millis(WAIT_PER_LOOP),
-                last_update_ts: get_timestamp(),
+                last_update_ts: unix_timestamp_ms(), //TODO: use Instant::now
             },
             world_rx,
             net_tx,
@@ -151,7 +151,7 @@ impl WorldEngine {
 
     pub fn run(&mut self) {
         loop {
-            let now = get_timestamp();
+            let now = unix_timestamp_ms();
             let delta_ts = now - self.last_update_ts;
             self.last_update_ts = now;
 

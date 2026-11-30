@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use crate::utils::get_timestamp;
+use crate::utils::unix_timestamp_ms;
 
 #[derive(Clone)]
 struct HashData<R>
@@ -25,14 +25,14 @@ where
 {
     /// Return `true` if the inner `hdata` TTL is expired.
     fn ttl_still_valid(hdata: &HashData<R>) -> bool {
-        hdata.expire_at == 0 || get_timestamp() < hdata.expire_at
+        hdata.expire_at == 0 || unix_timestamp_ms() < hdata.expire_at
     }
 
     fn ttl_into_expire_time(ttl: u32) -> u128 {
         if ttl == 0 {
             return 0;
         }
-        get_timestamp() + ttl as u128
+        unix_timestamp_ms() + ttl as u128
     }
 
     /// Create redis proxy to mimic key value storage.

@@ -17,7 +17,7 @@ use super::model::ChatMessage;
 use common::grpc_codegen::server_chat_event::Event as SEvent;
 use common::grpc_codegen::ChatEventType;
 use common::grpc_codegen::ServerEventType;
-use common::{constants::*, utils::get_timestamp};
+use common::{constants::*, utils::unix_timestamp_ms};
 
 impl TextAreaFormat for ChatMessage {
     fn colored_format(&self) -> (types::Color, String) {
@@ -109,11 +109,10 @@ impl ChatGraphicView {
 
     /// If the given ChatMessage is a broadcast message and less than 200ms age, return true.
     fn is_recent_broadcast(msg: &&ChatMessage) -> bool {
-        let now = get_timestamp();
         match msg.event() {
             SEvent::ServerEvent(_) => false,
             SEvent::ChatEvent(c) => match ChatEventType::try_from(*c) {
-                Ok(ChatEventType::Broadcast) => (now - msg.time()) < 200,
+                Ok(ChatEventType::Broadcast) => (unix_timestamp_ms() - msg.time()) < 200,
                 _ => false,
             },
         }

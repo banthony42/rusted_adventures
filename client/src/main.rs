@@ -1,7 +1,9 @@
 use std::path::Path;
 
-use common::constants::{WINDOW_HEIGHT, WINDOW_WIDTH};
-use common::utils::get_timestamp;
+use common::{
+    constants::{WINDOW_HEIGHT, WINDOW_WIDTH},
+    utils::unix_timestamp_ms,
+};
 use piston_window::*;
 use states::{login::Login, GameState, StateFactory};
 
@@ -62,8 +64,8 @@ fn run_game() {
         }
 
         if let Some(args) = e.update_args() {
-            state.update(&args, get_timestamp().saturating_sub(ts));
-            ts = get_timestamp();
+            state.update(&args, unix_timestamp_ms().saturating_sub(ts)); //TODO: use Instant::now
+            ts = unix_timestamp_ms(); //TODO: use Instant::now
         }
 
         if let Some(args) = e.text_args() {
