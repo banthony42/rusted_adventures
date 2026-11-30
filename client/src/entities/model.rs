@@ -214,5 +214,5 @@ impl ClientEntity {
 }
 
 fn lerp(v0: f64, v1: f64, t: f64) -> f64 {
-    (1.0 - t) * v0 + t * v1
+    v0 + (v1 - v0) * t
 }
