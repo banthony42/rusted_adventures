@@ -1,15 +1,19 @@
-use crate::{network::SequenceNumber, CellCoord, Position};
+use crate::{entities::EntityType, network::SequenceNumber, CellCoord, Position};
 
 #[derive(Clone)]
 pub enum EventKind {
     RequestPath,
 }
 
-impl EventKind {
-    const VARIANTS: [Self; 1] = [Self::RequestPath];
-}
-pub enum EntityEvent {
+pub enum ClientCommand {
     RequestPath(Position, CellCoord),
+}
+
+pub enum ServerEvent {
+    AcceptedPath(SequenceNumber, Vec<Position>),
+    Move(String, Position),
+    Spawn(EntityType),
+    Despawn(String),
 }
 
 #[derive(Default)]
@@ -45,9 +49,10 @@ mod tests {
 
     #[test]
     fn entity_event_sequence_are_persistent() {
+        const VARIANTS: [EventKind; 1] = [EventKind::RequestPath];
         let mut sequence = EntityEventSequences::default();
 
-        for kind in EventKind::VARIANTS {
+        for kind in VARIANTS {
             some_function_that_increment_sequence(&mut sequence, kind.clone());
             some_function_that_increment_sequence(&mut sequence, kind.clone());
 

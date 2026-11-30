@@ -1,4 +1,5 @@
-use crate::states::{GameData, GameEntities};
+use crate::entities::model::ClientEntity;
+use crate::states::GameData;
 use common::constants::SERVER_ENDPOINT;
 use common::network::conversion::NetConversionError;
 
@@ -156,7 +157,7 @@ impl ConnectionTask {
         let request = tonic::Request::new(EmptyRequest {});
         let response: tonic::Response<Entities> = client.get_entities(request).await?;
         let response_player_data = response.into_inner().entities;
-        let entities_data: GameEntities = response_player_data
+        let entities_data: Vec<ClientEntity> = response_player_data
             .into_iter()
             .filter_map(|entity| entity.try_into().ok())
             .collect();

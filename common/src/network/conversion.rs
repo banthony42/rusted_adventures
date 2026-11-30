@@ -6,13 +6,18 @@ use crate::{
         model::EntityModel,
         monsters::{Monster, MonsterType},
         player::{Player, PlayerType},
+        EntityType,
     },
     grpc_codegen::{
         client_entity_event::{self, Event},
         entity::Family,
-        Classes, ClientEntityEvent, Coord, Entity, Location, RequestPath, Species,
+        server_entity_event, Classes, ClientEntityEvent, Coord, Entity, Location, RequestPath,
+        Species,
     },
-    network::events::{EntityEvent, EntityEventSequences, EventKind},
+    network::{
+        events::{ClientCommand, EntityEventSequences, EventKind, ServerEvent},
+        SequenceNumber,
+    },
     CellCoord, MapCoord, Position,
 };
 
@@ -45,8 +50,11 @@ pub enum NetConversionError {
     #[error("Missing Location from net, can't build Position.")]
     MissingLocation,
 
-    #[error("Missing Entity event, can't convert")]
-    MissingEntityEvent,
+    #[error("Missing Client Entity event, can't convert")]
+    MissingClientEvent,
+
+    #[error("Missing Client Entity, can't convert")]
+    MissingEntity,
 
     #[error("Map coordinates are out of range, can't build Position.")]
     InvalidMapCoordinates,
@@ -231,16 +239,39 @@ impl TryFrom<Entity> for EntityModel {
     }
 }
 
+impl TryFrom<Entity> for EntityType {
+    type Error = NetConversionError;
+
+    fn try_from(value: Entity) -> Result<Self, Self::Error> {
+        match value.family {
+            Some(Family::Species(_)) => Ok(EntityType::Monster(MonsterType::try_from(value)?)),
+            Some(Family::Class(_)) => Ok(EntityType::Player(PlayerType::try_from(value)?)),
+            None => Err(NetConversionError::MissingFamily),
+        }
+    }
+}
+
+impl TryFrom<Option<Entity>> for EntityType {
+    type Error = NetConversionError;
+
+    fn try_from(value: Option<Entity>) -> Result<Self, Self::Error> {
+        match value {
+            Some(entity) => entity.try_into(),
+            None => Err(NetConversionError::MissingEntity),
+        }
+    }
+}
+
 /*
 ** Network Events
 */
 
-impl TryFrom<client_entity_event::Event> for EntityEvent {
+impl TryFrom<client_entity_event::Event> for ClientCommand {
     type Error = NetConversionError;
 
     fn try_from(value: client_entity_event::Event) -> Result<Self, Self::Error> {
         match value {
-            Event::RequestedPath(request) => Ok(EntityEvent::RequestPath(
+            client_entity_event::Event::RequestedPath(request) => Ok(ClientCommand::RequestPath(
                 request.location.try_into()?,
                 request.destination.try_into()?,
             )),
@@ -248,13 +279,47 @@ impl TryFrom<client_entity_event::Event> for EntityEvent {
     }
 }
 
-impl TryFrom<Option<client_entity_event::Event>> for EntityEvent {
+impl TryFrom<Option<client_entity_event::Event>> for ClientCommand {
     type Error = NetConversionError;
 
     fn try_from(value: Option<client_entity_event::Event>) -> Result<Self, Self::Error> {
         match value {
             Some(event) => event.try_into(),
-            None => Err(NetConversionError::MissingEntityEvent),
+            None => Err(NetConversionError::MissingClientEvent),
+        }
+    }
+}
+
+impl TryFrom<server_entity_event::Event> for ServerEvent {
+    type Error = NetConversionError;
+
+    fn try_from(value: server_entity_event::Event) -> Result<Self, Self::Error> {
+        match value {
+            server_entity_event::Event::Move(mv) => {
+                Ok(ServerEvent::Move(mv.uuid, mv.new_location.try_into()?))
+            }
+            server_entity_event::Event::Spawn(spawn) => {
+                Ok(ServerEvent::Spawn(spawn.new_entity.try_into()?))
+            }
+            server_entity_event::Event::Despawn(despawn) => Ok(ServerEvent::Despawn(despawn.uuid)),
+            server_entity_event::Event::AcceptedPath(path) => Ok(ServerEvent::AcceptedPath(
+                SequenceNumber(path.sequence_number),
+                path.path
+                    .into_iter()
+                    .map(Position::try_from)
+                    .collect::<Result<Vec<Position>, _>>()?,
+            )),
+        }
+    }
+}
+
+impl TryFrom<Option<server_entity_event::Event>> for ServerEvent {
+    type Error = NetConversionError;
+
+    fn try_from(value: Option<server_entity_event::Event>) -> Result<Self, Self::Error> {
+        match value {
+            Some(event) => event.try_into(),
+            None => Err(NetConversionError::MissingClientEvent),
         }
     }
 }
@@ -266,13 +331,13 @@ pub trait IntoClientEntityEvent {
     ) -> Result<ClientEntityEvent, NetConversionError>;
 }
 
-impl IntoClientEntityEvent for EntityEvent {
+impl IntoClientEntityEvent for ClientCommand {
     fn into_net_event(
         self,
         sequences: &mut EntityEventSequences,
     ) -> Result<ClientEntityEvent, NetConversionError> {
         Ok(match self {
-            EntityEvent::RequestPath(position, destination) => ClientEntityEvent {
+            ClientCommand::RequestPath(position, destination) => ClientEntityEvent {
                 event: Some(Event::RequestedPath(RequestPath {
                     sequence_number: sequences.next(EventKind::RequestPath),
                     location: Some(position.into()),

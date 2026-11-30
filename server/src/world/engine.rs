@@ -7,7 +7,7 @@ use common::{
     character::CharacterHandler,
     database::model::bestiary::PgSpecies,
     monster::MonsterHandler,
-    network::events::EntityEvent,
+    network::events::ClientCommand,
     path_finding::{astar::AStar, PathFinder, PathFindingStrategy},
     utils::get_timestamp,
     world::WorldMap,
@@ -50,7 +50,7 @@ trait HandleNetEvent {
     );
 }
 
-impl HandleNetEvent for EntityEvent {
+impl HandleNetEvent for ClientCommand {
     fn proceed<T: PathFindingStrategy>(
         &self,
         sender: String,
@@ -59,7 +59,7 @@ impl HandleNetEvent for EntityEvent {
     ) {
         let mut char_handler = CharacterHandler::new(&sender).unwrap();
         match self {
-            EntityEvent::RequestPath(position, destination) => {
+            ClientCommand::RequestPath(position, destination) => {
                 let Ok(player_position) = char_handler.location() else {
                     tracing::error!("failed to retrieve player location");
                     return;
@@ -100,11 +100,11 @@ impl HandleNetEvent for EntityEvent {
 
 pub struct EntityNetEvent {
     sender: String,
-    event: EntityEvent,
+    event: ClientCommand,
 }
 
 impl EntityNetEvent {
-    pub fn new(sender: String, event: EntityEvent) -> Self {
+    pub fn new(sender: String, event: ClientCommand) -> Self {
         Self { sender, event }
     }
 }

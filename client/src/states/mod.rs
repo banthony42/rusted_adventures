@@ -18,15 +18,13 @@ use crate::{
     ui::font::Font,
 };
 
-pub type GameEntities = Vec<ClientEntity>;
-
 #[derive(Clone)]
 pub enum GameData {
     Login(String),
     Token(String),
     Message(String),
     Player(ClientEntity),
-    Entities(GameEntities),
+    Entities(Vec<ClientEntity>),
 }
 
 pub trait GameState {
@@ -187,7 +185,7 @@ impl StateFactory<Game> {
         let mut login: Option<String> = None;
         let mut token: Option<String> = None;
         let mut player: Option<ClientEntity> = None;
-        let mut entities: Option<GameEntities> = None;
+        let mut entities: Option<Vec<ClientEntity>> = None;
 
         game_data.into_iter().for_each(|gd| match gd {
             GameData::Login(l) => login = Some(l.to_owned()),

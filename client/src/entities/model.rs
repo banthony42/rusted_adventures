@@ -1,6 +1,9 @@
 use common::{
-    entities::{model::EntityModel, monsters::MonsterType, player::PlayerType, traits::GameEntity},
-    grpc_codegen::{entity::Family, Classes, Entity, Species},
+    entities::{
+        model::EntityModel, monsters::MonsterType, player::PlayerType, traits::GameEntity,
+        EntityType,
+    },
+    grpc_codegen::{entity::Family, Entity},
     network::conversion::NetConversionError,
     world::entities::ENTITY_RUN_STEP_DURATION,
     CellCoord, MapCoord, Orientation,
@@ -88,15 +91,24 @@ impl GraphicEntityModel {
 }
 
 #[derive(Debug, Clone)]
-pub enum ClientEntityType {
-    Player(PlayerType),
-    Monster(MonsterType),
+pub struct ClientEntity {
+    pub entity: EntityType,
+    pub graphic: GraphicEntityModel,
 }
 
-#[derive(Debug, Clone)]
-pub struct ClientEntity {
-    pub entity: ClientEntityType,
-    pub graphic: GraphicEntityModel,
+impl From<EntityType> for ClientEntity {
+    fn from(value: EntityType) -> Self {
+        match value {
+            EntityType::Player(_) => ClientEntity {
+                entity: value,
+                graphic: GraphicEntityModel::new([0.0, 64.0], color::hex("0017ad")),
+            },
+            EntityType::Monster(_) => ClientEntity {
+                entity: value,
+                graphic: GraphicEntityModel::new([0.0, 0.0], color::hex("c5c9e8")),
+            },
+        }
+    }
 }
 
 impl TryFrom<Entity> for ClientEntity {
@@ -105,40 +117,10 @@ impl TryFrom<Entity> for ClientEntity {
     fn try_from(value: Entity) -> Result<Self, Self::Error> {
         match value.family {
             None => Err(NetConversionError::MissingFamily),
-            val if val == Some(Family::Class(Classes::Warrior as i32)) => Ok(ClientEntity {
-                entity: ClientEntityType::Player(value.try_into()?),
-                graphic: GraphicEntityModel::new([0.0, 64.0], color::hex("0017ad")),
-            }),
-            val if val == Some(Family::Class(Classes::Mage as i32)) => Ok(ClientEntity {
-                entity: ClientEntityType::Player(value.try_into()?),
-                graphic: GraphicEntityModel::new([0.0, 64.0], color::hex("0017ad")),
-            }),
-            val if val == Some(Family::Species(Species::Bouftou as i32)) => Ok(ClientEntity {
-                entity: ClientEntityType::Monster(value.try_into()?),
-                graphic: GraphicEntityModel::new([0.0, 0.0], color::hex("c5c9e8")),
-            }),
-            val if val == Some(Family::Species(Species::Crabedoeuf as i32)) => Ok(ClientEntity {
-                entity: ClientEntityType::Monster(value.try_into()?),
-                graphic: GraphicEntityModel::new([0.0, 0.0], color::hex("c5c9e8")),
-            }),
-            Some(Family::Species(s)) => Err(NetConversionError::SpeciesNotFound(s)),
-            Some(Family::Class(c)) => Err(NetConversionError::ClassNotFound(c)),
-        }
-    }
-}
-
-impl GameEntity for ClientEntityType {
-    fn model(&self) -> &EntityModel {
-        match self {
-            ClientEntityType::Player(player) => player.model(),
-            ClientEntityType::Monster(monster) => monster.model(),
-        }
-    }
-
-    fn model_mut(&mut self) -> &mut EntityModel {
-        match self {
-            ClientEntityType::Player(player) => player.model_mut(),
-            ClientEntityType::Monster(monster) => monster.model_mut(),
+            Some(Family::Class(_)) => Ok(ClientEntity::from(EntityType::Player(value.try_into()?))),
+            Some(Family::Species(_)) => {
+                Ok(ClientEntity::from(EntityType::Monster(value.try_into()?)))
+            }
         }
     }
 }
@@ -156,8 +138,8 @@ impl GameEntity for ClientEntity {
 impl ClientEntity {
     pub fn class(&self) -> Result<&PlayerType, EntityError> {
         match &self.entity {
-            ClientEntityType::Monster(_) => Err(EntityError::UnexpectedMonster),
-            ClientEntityType::Player(player_type) => Ok(player_type),
+            EntityType::Monster(_) => Err(EntityError::UnexpectedMonster),
+            EntityType::Player(player_type) => Ok(player_type),
         }
     }
 
@@ -179,14 +161,12 @@ impl ClientEntity {
 
     pub fn asset(&self) -> EntityAssets {
         match &self.entity {
-            ClientEntityType::Player(PlayerType::Mage(_)) => EntityAssets::Mage(self.graphic.state),
-            ClientEntityType::Player(PlayerType::Warrior(_)) => {
-                EntityAssets::Warrior(self.graphic.state)
-            }
-            ClientEntityType::Monster(MonsterType::Bouftou(_)) => {
+            EntityType::Player(PlayerType::Mage(_)) => EntityAssets::Mage(self.graphic.state),
+            EntityType::Player(PlayerType::Warrior(_)) => EntityAssets::Warrior(self.graphic.state),
+            EntityType::Monster(MonsterType::Bouftou(_)) => {
                 EntityAssets::Bouftou(self.graphic.state)
             }
-            ClientEntityType::Monster(MonsterType::Crabedoeuf(_)) => {
+            EntityType::Monster(MonsterType::Crabedoeuf(_)) => {
                 EntityAssets::Crabedoeuf(self.graphic.state)
             }
         }
