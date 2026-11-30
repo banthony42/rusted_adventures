@@ -8,6 +8,9 @@ pub mod monsters;
 pub mod player;
 pub mod traits;
 
+pub const ENTITY_MOVE_DURATION_MS: f64 = 225.0;
+pub const ENTITY_MOVE_PROGRESS_PER_MS: f64 = 1.0 / ENTITY_MOVE_DURATION_MS;
+
 #[derive(Debug, Clone)]
 pub enum EntityType {
     Player(PlayerType),

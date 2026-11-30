@@ -1,11 +1,10 @@
 use common::{
     entities::{
         model::EntityModel, monsters::MonsterType, player::PlayerType, traits::GameEntity,
-        EntityType,
+        EntityType, ENTITY_MOVE_PROGRESS_PER_MS,
     },
     grpc_codegen::{entity::Family, Entity},
     network::conversion::NetConversionError,
-    world::entities::ENTITY_RUN_STEP_DURATION,
     CellCoord, MapCoord, Orientation,
 };
 use graphics::{color, types::Color};
@@ -191,22 +190,21 @@ impl ClientEntity {
                     self.graphic.step = 0.0;
                 }
             } else {
+                // Convert world grid coord to screen coordinates
                 direction *= 64.0;
                 self.graphic.cell_offset = CellCoord {
                     x: lerp(0.0, direction.x as f64, self.graphic.step) as i64,
                     y: lerp(0.0, direction.y as f64, self.graphic.step) as i64,
                 };
-                self.graphic.step += delta_ts as f64 * ENTITY_RUN_STEP_DURATION;
+                self.graphic.step += delta_ts as f64 * ENTITY_MOVE_PROGRESS_PER_MS;
             }
 
-            if let Some(new_orientation) = match direction {
-                dir if dir.x > 0 => Some(Orientation::Est),
-                dir if dir.x < 0 => Some(Orientation::West),
-                dir if dir.y > 0 => Some(Orientation::South),
-                dir if dir.y < 0 => Some(Orientation::North),
-                _ => None,
-            } {
-                self.graphic.orientation = new_orientation;
+            match direction {
+                dir if dir.x > 0 => self.graphic.orientation = Orientation::Est,
+                dir if dir.x < 0 => self.graphic.orientation = Orientation::West,
+                dir if dir.y > 0 => self.graphic.orientation = Orientation::South,
+                dir if dir.y < 0 => self.graphic.orientation = Orientation::North,
+                _ => {}
             }
         } else {
             // We failed to get last element, it mean path is empty
