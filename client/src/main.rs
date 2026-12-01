@@ -52,20 +52,6 @@ fn run_game() {
             state.key_release(&args);
         }
 
-        if let Some(args) = e.resize_args() {
-            state.resize_window(&args);
-        }
-
-        if let Some(args) = e.update_args() {
-            state.fixed_update(Duration::from_secs_f64(args.dt).as_millis());
-        }
-
-        if let Some(args) = e.render_args() {
-            state.update(Duration::from_secs_f64(args.ext_dt).as_millis());
-            state.render(&e, &mut window);
-            state.font_flush(&e, &mut window);
-        }
-
         if let Some(args) = e.text_args() {
             state.text_input(&args);
         }
@@ -77,6 +63,24 @@ fn run_game() {
         if let Some(args) = e.mouse_scroll_args() {
             state.mouse_scroll_args(&args);
         }
+
+        if let Some(args) = e.resize_args() {
+            state.resize_window(&args);
+        }
+
+        // Fixed update: at GAME_TICK_RATE per second
+        if let Some(args) = e.update_args() {
+            state.fixed_update(Duration::from_secs_f64(args.dt).as_millis());
+        }
+
+        // Rendering up to GAME_MAX_FPS FPS
+        if let Some(args) = e.render_args() {
+            state.update(Duration::from_secs_f64(args.ext_dt).as_millis());
+            state.render(&e, &mut window);
+            state.font_flush(&e, &mut window);
+        }
+
+        // Game State transition
         state = state.state_update(&mut window);
     }
 }
