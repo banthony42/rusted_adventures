@@ -120,7 +120,7 @@ impl GameState for Login {
         self.password.render(evnt, window);
     }
 
-    fn update(&mut self, _args: &UpdateArgs, delta_ts: u128) {
+    fn update(&mut self, delta_ts: u128) {
         self.username.update(delta_ts);
         self.password.update(delta_ts);
     }

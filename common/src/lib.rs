@@ -82,6 +82,9 @@ pub mod constants {
 
     pub const SERVER_ENDPOINT: &str = "http://127.0.0.1:2121";
     pub const CHAT_SERVER_ENDPOINT: &str = "http://127.0.0.1:2121";
+
+    pub const GAME_TICK_RATE: u8 = 60;
+    pub const GAME_MAX_FPS: u8 = 144;
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

@@ -90,7 +90,7 @@ impl GameState for Game {
         self.chat_controller.render(evnt, window);
     }
 
-    fn update(&mut self, args: &UpdateArgs, delta_ts: u128) {
+    fn update(&mut self, delta_ts: u128) {
         self.world
             .update(delta_ts, &self.ent_controller.player_map());
         self.ent_controller.update(delta_ts, &self.world);
@@ -102,7 +102,6 @@ impl GameState for Game {
             .map_or(String::default(), |map| map.1.info().to_string());
 
         self.interface.update(
-            args,
             delta_ts,
             InterfaceUpdate {
                 map_coord,

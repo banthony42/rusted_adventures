@@ -158,7 +158,7 @@ impl GameState for Loading {
         );
     }
 
-    fn update(&mut self, _args: &UpdateArgs, _delta_ts: u128) {
+    fn update(&mut self, _delta_ts: u128) {
         if self.task.is_finished() {
             self.progress += _delta_ts * 20; // quickly increase progress bar to it's maximum
         } else {

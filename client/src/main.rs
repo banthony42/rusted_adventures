@@ -1,9 +1,6 @@
-use std::path::Path;
+use std::{path::Path, time::Duration};
 
-use common::{
-    constants::{WINDOW_HEIGHT, WINDOW_WIDTH},
-    utils::unix_timestamp_ms,
-};
+use common::constants::{GAME_MAX_FPS, GAME_TICK_RATE, WINDOW_HEIGHT, WINDOW_WIDTH};
 use piston_window::*;
 use states::{login::Login, GameState, StateFactory};
 
@@ -20,12 +17,10 @@ mod ui;
 mod world;
 
 fn run_game() {
-    let opengl = OpenGL::V4_5;
-
     // Create a Glutin window.
     let mut window: PistonWindow =
         match WindowSettings::new("rpg", [WINDOW_WIDTH as u32, WINDOW_HEIGHT as u32])
-            .graphics_api(opengl)
+            .graphics_api(OpenGL::V4_5)
             .fullscreen(false)
             .exit_on_esc(false)
             .resizable(true)
@@ -38,6 +33,8 @@ fn run_game() {
             }
         };
 
+    window.set_ups(GAME_TICK_RATE.into());
+    window.set_max_fps(GAME_MAX_FPS.into());
     window
         .window
         .ctx
@@ -45,12 +42,8 @@ fn run_game() {
         .set_window_icon(Some(load_icon(Path::new("assets/interface/logo.png"))));
 
     let mut state: Box<dyn GameState> = StateFactory::<Login>::new(&mut window, None);
-    let mut ts: u128 = 0;
 
     while let Some(e) = window.next() {
-        state.render(&e, &mut window);
-        state.font_flush(&e, &mut window);
-
         if let Some(args) = e.press_args() {
             state.key_press(&args);
         }
@@ -64,8 +57,13 @@ fn run_game() {
         }
 
         if let Some(args) = e.update_args() {
-            state.update(&args, unix_timestamp_ms().saturating_sub(ts)); //TODO: use Instant::now
-            ts = unix_timestamp_ms(); //TODO: use Instant::now
+            state.fixed_update(Duration::from_secs_f64(args.dt).as_millis());
+        }
+
+        if let Some(args) = e.render_args() {
+            state.update(Duration::from_secs_f64(args.ext_dt).as_millis());
+            state.render(&e, &mut window);
+            state.font_flush(&e, &mut window);
         }
 
         if let Some(args) = e.text_args() {

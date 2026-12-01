@@ -71,7 +71,7 @@ pub trait GameState {
     }
 
     fn resize_window(&mut self, args: &ResizeArgs);
-    fn update(&mut self, _args: &UpdateArgs, _delta_ts: u128) {}
+    fn update(&mut self, _delta_ts: f64) {}
     fn key_press(&mut self, _args: &Button) {}
     fn key_release(&mut self, _args: &Button) {}
     fn text_input(&mut self, _args: &String) {}
