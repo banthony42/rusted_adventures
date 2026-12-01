@@ -11,6 +11,7 @@ use tokio::time::{sleep, Duration};
 use crate::states::GameData;
 use crate::states::GameState;
 use crate::states::StateFactory;
+use crate::states::StateTransition;
 use crate::tasks::task::TaskData;
 use crate::tasks::task::TaskInterface;
 use crate::ui::font::Font;
@@ -84,16 +85,17 @@ const PROGRESS_BAR_HEIGHT: f64 = WINDOW_HEIGHT as f64 / 2.0;
 const LOGIN_TITLE_POS: [f64; 2] = [WINDOW_WIDTH_CENTER as f64, PROGRESS_BAR_HEIGHT - 20.0];
 
 impl GameState for Loading {
-    fn state_update(self: Box<Self>, window: &mut PistonWindow) -> Box<dyn GameState> {
+    fn state_update(self: Box<Self>, window: &mut PistonWindow) -> StateTransition {
         // timeout + 100 => keep displaying progress bar during 100ms when it reached it's maximum
         if !self.task.is_finished() || self.progress < self.timeout + 100 {
-            return self;
+            return StateTransition::Switch(self);
         }
 
         let task = self.task_data.lock().unwrap();
         let data = task.data.clone();
 
-        match task.success {
+        let next_state = match task.success {
+            false => StateFactory::<Login>::new(window, Some(data)),
             true => match self.next_state {
                 LoadingNextState::Login => StateFactory::<Login>::new(window, Some(data)),
                 LoadingNextState::Game => {
@@ -108,8 +110,9 @@ impl GameState for Loading {
                     }
                 }
             },
-            false => StateFactory::<Login>::new(window, Some(data)),
-        }
+        };
+
+        StateTransition::Switch(next_state)
     }
 
     fn render(&mut self, evnt: &Event, window: &mut PistonWindow) {

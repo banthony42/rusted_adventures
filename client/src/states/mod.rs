@@ -27,8 +27,12 @@ pub enum GameData {
     Entities(Vec<ClientEntity>),
 }
 
+pub enum StateTransition {
+    Switch(Box<dyn GameState>),
+}
+
 pub trait GameState {
-    fn state_update(self: Box<Self>, window: &mut PistonWindow) -> Box<dyn GameState>;
+    fn state_update(self: Box<Self>, window: &mut PistonWindow) -> StateTransition;
     fn render(&mut self, evnt: &Event, window: &mut PistonWindow);
 
     fn get_font(&mut self) -> Vec<&mut Font>;

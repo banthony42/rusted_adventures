@@ -6,7 +6,7 @@ use crate::{
     entities::controller::EntityController,
     import::assets::{load_hard_drawn_assets, UITexture},
     interface::{Interface, InterfaceUpdate},
-    states::{GameState, StateFactory},
+    states::{GameState, StateFactory, StateTransition},
     tasks::logout::LogoutTask,
     ui::font::Font,
     world::World,
@@ -66,16 +66,20 @@ impl Game {
 }
 
 impl GameState for Game {
-    fn state_update(self: Box<Self>, window: &mut PistonWindow) -> Box<dyn GameState> {
-        if self.logout {
-            let (login, token) = self.credentials.into_parts();
-            return StateFactory::<Loading>::new(
-                window,
-                LoadingNextState::Login,
-                Box::new(LogoutTask::new(login, token)),
-            );
-        }
-        self
+    fn state_update(self: Box<Self>, window: &mut PistonWindow) -> StateTransition {
+        let next_state = match self.logout {
+            false => self,
+            true => {
+                let (login, token) = self.credentials.into_parts();
+                StateFactory::<Loading>::new(
+                    window,
+                    LoadingNextState::Login,
+                    Box::new(LogoutTask::new(login, token)),
+                )
+            }
+        };
+
+        StateTransition::Switch(next_state)
     }
 
     fn render(&mut self, evnt: &Event, window: &mut PistonWindow) {

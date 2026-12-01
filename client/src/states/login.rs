@@ -6,7 +6,7 @@ use piston_window::*;
 use common::constants::{WINDOW_HEIGHT, WINDOW_WIDTH};
 
 use super::loading::{Loading, LoadingNextState};
-use crate::states::{GameState, StateFactory};
+use crate::states::{GameState, StateFactory, StateTransition};
 
 pub struct Login {
     login: bool,
@@ -67,18 +67,20 @@ impl Login {
 }
 
 impl GameState for Login {
-    fn state_update(self: Box<Self>, window: &mut PistonWindow) -> Box<dyn GameState> {
-        if self.login {
-            return StateFactory::<Loading>::new(
+    fn state_update(self: Box<Self>, window: &mut PistonWindow) -> StateTransition {
+        let next_state = match self.login {
+            false => self,
+            true => StateFactory::<Loading>::new(
                 window,
                 LoadingNextState::Game,
                 Box::new(ConnectionTask::new(
                     self.username.get_content(),
                     self.password.get_content(),
                 )),
-            );
-        }
-        self
+            ),
+        };
+
+        StateTransition::Switch(next_state)
     }
 
     fn render(&mut self, evnt: &Event, window: &mut PistonWindow) {

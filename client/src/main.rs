@@ -4,7 +4,7 @@ use common::constants::{GAME_MAX_FPS, GAME_TICK_RATE, WINDOW_HEIGHT, WINDOW_WIDT
 use piston_window::*;
 use states::{login::Login, GameState, StateFactory};
 
-use crate::interface::load_icon;
+use crate::{interface::load_icon, states::StateTransition};
 
 mod chat;
 mod entities;
@@ -81,7 +81,9 @@ fn run_game() {
         }
 
         // Game State transition
-        state = state.state_update(&mut window);
+        state = match state.state_update(&mut window) {
+            StateTransition::Switch(new_state) => new_state,
+        }
     }
 }
 
