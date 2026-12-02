@@ -32,7 +32,7 @@ pub enum StateTransition {
 }
 
 pub trait GameComponent {
-    fn get_font(&mut self) -> Vec<&mut Font>;
+    fn fonts(&mut self) -> Vec<&mut Font>;
 
     fn render(&mut self, evnt: &Event, window: &mut PistonWindow);
     fn update(&mut self, _delta_ts: u128) {}
@@ -60,9 +60,9 @@ pub trait GameComponent {
     /// According to flush documentation:
     ///
     /// Calling flush too often however will result in a performance hit. It is generally recommended to call flush once per frame, when all draw calls have been made.
-    fn font_flush(&mut self, evnt: &Event, window: &mut PistonWindow) {
+    fn flush_fonts(&mut self, evnt: &Event, window: &mut PistonWindow) {
         window.draw_2d(evnt, |_, _, device| {
-            self.get_font()
+            self.fonts()
                 .iter_mut()
                 .for_each(|f| f.get().factory.encoder.flush(device));
         });

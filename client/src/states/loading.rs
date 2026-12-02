@@ -180,7 +180,7 @@ impl GameComponent for Loading {
         self.margin = Self::handle_resize(args.window_size, WINDOW_WIDTH, WINDOW_HEIGHT);
     }
 
-    fn get_font(&mut self) -> Vec<&mut Font> {
+    fn fonts(&mut self) -> Vec<&mut Font> {
         vec![&mut self.font]
     }
 }

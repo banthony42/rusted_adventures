@@ -168,7 +168,7 @@ impl GameComponent for Login {
         self.password.resize(&self.margin);
     }
 
-    fn get_font(&mut self) -> Vec<&mut Font> {
+    fn fonts(&mut self) -> Vec<&mut Font> {
         vec![&mut self.font, self.username.font(), self.password.font()]
     }
 }

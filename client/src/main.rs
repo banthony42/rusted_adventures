@@ -77,7 +77,7 @@ fn run_game() {
         if let Some(args) = e.render_args() {
             state.update(Duration::from_secs_f64(args.ext_dt).as_millis());
             state.render(&e, &mut window);
-            state.font_flush(&e, &mut window);
+            state.flush_fonts(&e, &mut window);
         }
 
         // Game State transition

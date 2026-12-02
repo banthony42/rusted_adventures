@@ -157,7 +157,7 @@ impl GameComponent for Game {
         self.chat_controller.resize(&self.margin);
     }
 
-    fn get_font(&mut self) -> Vec<&mut Font> {
+    fn fonts(&mut self) -> Vec<&mut Font> {
         let mut game_fonts = vec![&mut self.font];
         game_fonts.append(&mut self.chat_controller.font());
         game_fonts.append(&mut self.ent_controller.font());
