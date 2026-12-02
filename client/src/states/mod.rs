@@ -33,27 +33,17 @@ pub enum StateTransition {
 
 pub trait GameState {
     fn state_update(self: Box<Self>, window: &mut PistonWindow) -> StateTransition;
-    fn render(&mut self, evnt: &Event, window: &mut PistonWindow);
-
     fn get_font(&mut self) -> Vec<&mut Font>;
 
-    /// Submits all text commands to be rendered.
-    /// Not calling this function may result in text rendered partially.
-    ///
-    /// Should be call once per frame. See implementation for more details.
-    fn font_flush(&mut self, evnt: &Event, window: &mut PistonWindow) {
-        window.draw_2d(evnt, |_, _, device| {
-            // This is necessary to execute each text drawing per frame
-            // flush documentation recomend to call it once per frame.
-            // That's why i have added this `font_flush` function
-            // to the GameState trait.
-            // Therefore the main loop within main.rs
-            // Handle this call once per frame, and then each state can totally forget about this detail.
-            self.get_font()
-                .iter_mut()
-                .for_each(|f| f.get().factory.encoder.flush(device));
-        });
-    }
+    fn render(&mut self, evnt: &Event, window: &mut PistonWindow);
+    fn update(&mut self, _delta_ts: u128) {}
+    fn fixed_update(&mut self, _delta_ts: u128) {}
+    fn key_press(&mut self, _args: &Button) {}
+    fn key_release(&mut self, _args: &Button) {}
+    fn text_input(&mut self, _args: &String) {}
+    fn mouse_cursor_args(&mut self, _args: &[f64; 2]) {}
+    fn mouse_scroll_args(&mut self, _args: &[f64; 2]) {}
+    fn resize_window(&mut self, args: &ResizeArgs);
 
     fn handle_resize(new_size: [f64; 2], max_width: usize, max_height: usize) -> Size
     where
@@ -65,14 +55,19 @@ pub trait GameState {
         }
     }
 
-    fn resize_window(&mut self, args: &ResizeArgs);
-    fn update(&mut self, _delta_ts: u128) {}
-    fn fixed_update(&mut self, _delta_ts: u128) {}
-    fn key_press(&mut self, _args: &Button) {}
-    fn key_release(&mut self, _args: &Button) {}
-    fn text_input(&mut self, _args: &String) {}
-    fn mouse_cursor_args(&mut self, _args: &[f64; 2]) {}
-    fn mouse_scroll_args(&mut self, _args: &[f64; 2]) {}
+    /// Submits all text commands to be rendered.
+    /// Not calling this function may result in text rendered partially.
+    ///
+    /// According to flush documentation:
+    ///
+    /// Calling flush too often however will result in a performance hit. It is generally recommended to call flush once per frame, when all draw calls have been made.
+    fn font_flush(&mut self, evnt: &Event, window: &mut PistonWindow) {
+        window.draw_2d(evnt, |_, _, device| {
+            self.get_font()
+                .iter_mut()
+                .for_each(|f| f.get().factory.encoder.flush(device));
+        });
+    }
 }
 
 pub enum GameStateError {
