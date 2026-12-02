@@ -174,16 +174,7 @@ impl GameState for Loading {
     }
 
     fn resize_window(&mut self, args: &ResizeArgs) {
-        let window_width = args.window_size[0];
-        let window_height = args.window_size[1];
-        self.margin = self.handle_resize(
-            Size {
-                width: window_width,
-                height: window_height,
-            },
-            WINDOW_WIDTH,
-            WINDOW_HEIGHT,
-        );
+        self.margin = Self::handle_resize(args.window_size, WINDOW_WIDTH, WINDOW_HEIGHT);
     }
 
     fn get_font(&mut self) -> Vec<&mut Font> {

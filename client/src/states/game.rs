@@ -148,12 +148,7 @@ impl GameState for Game {
     }
 
     fn resize_window(&mut self, args: &ResizeArgs) {
-        let window_size = Size {
-            width: args.window_size[0],
-            height: args.window_size[1],
-        };
-        println!("Client: Game: Resized: {:?}", window_size);
-        self.margin = self.handle_resize(window_size, MAP_WIDTH, GAME_HEIGHT);
+        self.margin = Self::handle_resize(args.window_size, MAP_WIDTH, GAME_HEIGHT);
         self.world.resize(&self.margin);
         self.ent_controller.resize(&self.margin);
         self.interface.resize(&self.margin);

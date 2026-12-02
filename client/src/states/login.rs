@@ -161,19 +161,7 @@ impl GameState for Login {
     }
 
     fn resize_window(&mut self, args: &ResizeArgs) {
-        let window_width = args.window_size[0];
-        let window_height = args.window_size[1];
-        println!("Client: Login: Resized: {window_width}x{window_height}");
-
-        self.margin = self.handle_resize(
-            Size {
-                width: window_width,
-                height: window_height,
-            },
-            WINDOW_WIDTH,
-            WINDOW_HEIGHT,
-        );
-
+        self.margin = Self::handle_resize(args.window_size, WINDOW_WIDTH, WINDOW_HEIGHT);
         self.username.resize(&self.margin);
         self.password.resize(&self.margin);
     }
