@@ -6,7 +6,7 @@ use crate::{
     entities::controller::EntityController,
     import::assets::{load_hard_drawn_assets, UITexture},
     interface::{Interface, InterfaceUpdate},
-    states::{GameState, StateFactory, StateTransition},
+    states::{GameComponent, GameState, StateFactory, StateTransition},
     tasks::logout::LogoutTask,
     ui::font::Font,
     world::World,
@@ -81,7 +81,9 @@ impl GameState for Game {
 
         StateTransition::Switch(next_state)
     }
+}
 
+impl GameComponent for Game {
     fn render(&mut self, evnt: &Event, window: &mut PistonWindow) {
         window.draw_2d(evnt, |_ctx, gl, _device| {
             clear(color::BLACK, gl);

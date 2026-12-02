@@ -8,6 +8,7 @@ use tokio::runtime::{Builder, Runtime};
 use tokio::task::JoinHandle;
 use tokio::time::{sleep, Duration};
 
+use crate::states::GameComponent;
 use crate::states::GameData;
 use crate::states::GameState;
 use crate::states::StateFactory;
@@ -114,7 +115,9 @@ impl GameState for Loading {
 
         StateTransition::Switch(next_state)
     }
+}
 
+impl GameComponent for Loading {
     fn render(&mut self, evnt: &Event, window: &mut PistonWindow) {
         window.draw_2d(evnt, |_ctx, gl, _device| {
             clear(color::BLACK, gl);

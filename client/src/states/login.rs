@@ -6,7 +6,7 @@ use piston_window::*;
 use common::constants::{WINDOW_HEIGHT, WINDOW_WIDTH};
 
 use super::loading::{Loading, LoadingNextState};
-use crate::states::{GameState, StateFactory, StateTransition};
+use crate::states::{GameComponent, GameState, StateFactory, StateTransition};
 
 pub struct Login {
     login: bool,
@@ -82,7 +82,9 @@ impl GameState for Login {
 
         StateTransition::Switch(next_state)
     }
+}
 
+impl GameComponent for Login {
     fn render(&mut self, evnt: &Event, window: &mut PistonWindow) {
         window.draw_2d(evnt, |_ctx, gl, _device| {
             clear(color::BLACK, gl);
