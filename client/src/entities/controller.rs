@@ -150,53 +150,47 @@ impl EntityController {
     }
 
     pub fn key_press(&mut self, args: &Button, world: &HashMap<MapCoord, MapData>) {
-        if let &Button::Keyboard(key) = args {
-            // Call simple gRPC to request server on spell launch
-            // succeess -> feedback or simulate spell
-            // failure -> feedback
-            match key {
-                piston::Key::D1 => match self.player.class() {
-                    Ok(PlayerType::Mage(m)) => m.classes.fireball(),
-                    Ok(PlayerType::Warrior(w)) => w.classes.charge(),
-                    Err(err) => println!("{err}"),
-                },
-                piston::Key::D2 => match self.player.class() {
-                    Ok(PlayerType::Mage(m)) => m.classes.ice_trap(),
-                    Ok(PlayerType::Warrior(w)) => w.classes.absorption(),
-                    Err(err) => println!("{err}"),
-                },
-                _ => {}
-            }
-        }
+        match args {
+            Button::Keyboard(piston::Key::D1) => match self.player.class() {
+                Ok(PlayerType::Mage(m)) => m.classes.fireball(),
+                Ok(PlayerType::Warrior(w)) => w.classes.charge(),
+                Err(err) => println!("{err}"),
+            },
+            Button::Keyboard(piston::Key::D2) => match self.player.class() {
+                Ok(PlayerType::Mage(m)) => m.classes.ice_trap(),
+                Ok(PlayerType::Warrior(w)) => w.classes.absorption(),
+                Err(err) => println!("{err}"),
+            },
+            Button::Mouse(MouseButton::Left) => {
+                let mouse_x = (self.mouse_pos[0] - self.margin.width) as i64;
+                let mouse_y = (self.mouse_pos[1] - self.margin.height) as i64;
 
-        if let Button::Mouse(MouseButton::Left) = args {
-            let mouse_x = (self.mouse_pos[0] - self.margin.width) as i64;
-            let mouse_y = (self.mouse_pos[1] - self.margin.height) as i64;
+                if !MAP_WIDTH_RANGE.contains(&mouse_x) || !MAP_HEIGHT_RANGE.contains(&mouse_y) {
+                    return;
+                }
 
-            if !MAP_WIDTH_RANGE.contains(&mouse_x) || !MAP_HEIGHT_RANGE.contains(&mouse_y) {
-                return;
-            }
+                let destination = CellCoord {
+                    x: mouse_x / 64,
+                    y: mouse_y / 64,
+                }
+                .limit();
+                let position = self.player.model().position.clone();
+                if let Some(map_data) = world.get(&position.map) {
+                    if self
+                        .path_finder
+                        .compute(position.cell, destination, &map_data.collider_map)
+                    {
+                        // Request server with new destination
+                        if self.client.request_path(position, destination).is_err() {
+                            self.client.run();
+                        }
 
-            let destination = CellCoord {
-                x: mouse_x / 64,
-                y: mouse_y / 64,
-            }
-            .limit();
-            let position = self.player.model().position.clone();
-            if let Some(map_data) = world.get(&position.map) {
-                if self
-                    .path_finder
-                    .compute(position.cell, destination, &map_data.collider_map)
-                {
-                    // Request server with new destination
-                    if self.client.request_path(position, destination).is_err() {
-                        self.client.run();
+                        // Meanwhile, set computed path to start the move animation (client prediction)
+                        self.player.model_mut().path = Some(self.path_finder.get_path());
                     }
-
-                    // Meanwhile, set computed path to start the move animation (client prediction)
-                    self.player.model_mut().path = Some(self.path_finder.get_path());
                 }
             }
+            _ => {}
         }
     }
 }

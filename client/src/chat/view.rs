@@ -194,8 +194,9 @@ impl ChatGraphicView {
     pub fn key_press(&mut self, args: &Button) -> Option<String> {
         self.chat_input.key_press(args);
 
-        if let Button::Keyboard(Key::Return) = args {
-            if self.chat_input.is_focus() {
+        match args {
+            Button::Keyboard(Key::Tab) => self.chat_input.set_focus(!self.chat_input.is_focus()),
+            Button::Keyboard(Key::Return) if self.chat_input.is_focus() => {
                 let user_input = self.chat_input.get_content();
                 if !user_input.is_empty() {
                     self.chat_input.clean();
@@ -203,10 +204,7 @@ impl ChatGraphicView {
                     return Some(user_input);
                 }
             }
-        }
-
-        if let Button::Keyboard(Key::Tab) = args {
-            self.chat_input.set_focus(!self.chat_input.is_focus());
+            _ => {}
         }
         None
     }

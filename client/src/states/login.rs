@@ -143,22 +143,20 @@ impl GameComponent for Login {
         self.username.key_press(args);
         self.password.key_press(args);
 
-        if let &Button::Keyboard(key) = args {
-            match key {
-                piston::Key::Tab => {
-                    if self.username.is_focus() {
-                        self.username.set_focus(false);
-                        self.password.set_focus(true);
-                    } else if self.password.is_focus() {
-                        self.password.set_focus(false);
-                        self.username.set_focus(true);
-                    } else {
-                        self.username.set_focus(true);
-                    }
+        match args {
+            Button::Keyboard(piston::Key::Return) => self.login = self.should_connect_user(),
+            Button::Keyboard(piston::Key::Tab) => {
+                if self.username.is_focus() {
+                    self.username.set_focus(false);
+                    self.password.set_focus(true);
+                } else if self.password.is_focus() {
+                    self.password.set_focus(false);
+                    self.username.set_focus(true);
+                } else {
+                    self.username.set_focus(true);
                 }
-                piston::Key::Return => self.login = self.should_connect_user(),
-                _ => {}
             }
+            _ => {}
         }
     }
 

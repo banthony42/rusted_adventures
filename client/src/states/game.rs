@@ -134,8 +134,6 @@ impl GameComponent for Game {
         }
     }
 
-    fn key_release(&mut self, _args: &Button) {}
-
     fn text_input(&mut self, args: &String) {
         self.chat_controller.text_input(args);
     }
