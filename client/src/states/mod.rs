@@ -55,6 +55,9 @@ pub trait GameState {
         });
     }
 
+    /// Default imlpementation used in resize_window TODO: find a better way to do that
+    /// It is used in all GameState to update self.margin with the `Size` returned
+    /// Find a way to do it here, and therefore keep only `resize_window` here
     fn handle_resize(&mut self, new_size: Size, max_width: usize, max_height: usize) -> Size {
         let mut margin: Size = Size {
             width: 0.0,

@@ -94,6 +94,10 @@ impl GameState for Game {
         self.chat_controller.render(evnt, window);
     }
 
+    fn fixed_update(&mut self, delta_ts: u128) {
+        self.ent_controller.fixed_update(delta_ts, &self.world);
+    }
+
     fn update(&mut self, delta_ts: u128) {
         self.world
             .update(delta_ts, &self.ent_controller.player_map());

@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 
 use piston::{Button, MouseButton, Size};
 use piston_window::PistonWindow;
@@ -33,6 +33,7 @@ pub struct EntityController {
     mouse_pos: [f64; 2],
     pub margin: Size,
     client: EntityClient,
+    client_messages: VecDeque<ServerEvent>,
 }
 
 impl EntityController {
@@ -47,6 +48,7 @@ impl EntityController {
 
         EntityController {
             client,
+            client_messages: VecDeque::default(),
             entities,
             player,
             mouse_pos: [0.0, 0.0],
@@ -89,40 +91,52 @@ impl EntityController {
         });
     }
 
-    pub fn update(&mut self, delta_ts: u128, world: &World) {
-        match self.client.receive_events() {
-            Ok(ServerEvent::Spawn(entity_type)) => self.entities.push(entity_type.into()),
-            Ok(ServerEvent::Despawn(uuid)) => self.entities.retain(|e| !e.model().uuid().eq(&uuid)),
-            Ok(ServerEvent::Move(uuid, position)) => {
-                self.entities
-                    .iter_mut()
-                    .filter(|entity| uuid.eq(entity.model().uuid()))
-                    // Set a new destination therefore the new path will be compute at the next update call
-                    .for_each(|entity| entity.model_mut().destination = Some(position.clone()));
+    pub fn fixed_update(&mut self, delta_ts: u128, world: &World) {
+        while let Some(message) = self.client_messages.pop_front() {
+            match message {
+                ServerEvent::Spawn(entity_type) => self.entities.push(entity_type.into()),
+                ServerEvent::Despawn(uuid) => self.entities.retain(|e| !e.model().uuid().eq(&uuid)),
+                ServerEvent::Move(uuid, position) => {
+                    self.entities
+                        .iter_mut()
+                        .filter(|entity| uuid.eq(entity.model().uuid()))
+                        // Set a new destination therefore the new path will be compute at the next update call
+                        .for_each(|entity| {
+                            let Some(map) = world.world.get(&position.map) else {
+                                return;
+                            };
+
+                            if self.path_finder.compute(
+                                entity.model().position.cell,
+                                position.cell,
+                                &map.collider_map,
+                            ) {
+                                entity.model_mut().path = Some(self.path_finder.get_path());
+                            }
+                        });
+                }
+                ServerEvent::AcceptedPath(seq, positions) => todo!(),
             }
-            Ok(ServerEvent::AcceptedPath(seq, positions)) => todo!(),
+        }
+
+        self.player.update(delta_ts);
+        self.entities.iter_mut().for_each(|entity| {
+            entity.update(delta_ts);
+        });
+    }
+
+    pub fn update(&mut self, delta_ts: u128, world: &World) {
+        // Read server events from client channels, store it to be processed in fixed_update
+        match self.client.receive_events() {
+            Ok(server_event) => self.client_messages.push_back(server_event),
             Err(EntityClientError::CommunicationBreak) => self.client.run(),
             Err(EntityClientError::NoEvent) => {}
         }
 
-        self.player.update(delta_ts);
         self.view.update(delta_ts, &mut self.player);
 
         self.entities.iter_mut().for_each(|entity| {
-            entity.update(delta_ts);
             self.view.update(delta_ts, entity);
-
-            if let Some(map_data) = world.world.get(&self.player.model().position.map) {
-                if let Some(new_destination) = entity.model_mut().destination.take() {
-                    if self.path_finder.compute(
-                        entity.model().position.cell,
-                        new_destination.cell,
-                        &map_data.collider_map,
-                    ) {
-                        entity.model_mut().path = Some(self.path_finder.get_path());
-                    }
-                }
-            }
         });
     }
 

@@ -5,7 +5,6 @@ pub struct EntityModel {
     name: String,
     uuid: String,
     pub position: Position,
-    pub destination: Option<Position>,
     pub path: Option<Vec<CellCoord>>,
 }
 
@@ -15,7 +14,6 @@ impl EntityModel {
             name,
             uuid,
             position,
-            destination: None,
             path: None,
         }
     }

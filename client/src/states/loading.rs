@@ -161,7 +161,7 @@ impl GameState for Loading {
         );
     }
 
-    fn update(&mut self, _delta_ts: u128) {
+    fn fixed_update(&mut self, _delta_ts: u128) {
         if self.task.is_finished() {
             self.progress += _delta_ts * 20; // quickly increase progress bar to it's maximum
         } else {
@@ -184,25 +184,6 @@ impl GameState for Loading {
             WINDOW_WIDTH,
             WINDOW_HEIGHT,
         );
-    }
-
-    fn handle_resize(&mut self, new_size: Size, max_width: usize, max_height: usize) -> Size {
-        let mut margin: Size = Size {
-            width: 0.0,
-            height: 0.0,
-        };
-        if new_size.width as usize >= max_width {
-            margin.width = ((new_size.width as usize - max_width) / 2) as f64;
-        } else {
-            margin.width = 0.0;
-        }
-
-        if new_size.height as usize >= max_height {
-            margin.height = ((new_size.height as usize - max_height) / 2) as f64;
-        } else {
-            margin.height = 0.0;
-        }
-        margin
     }
 
     fn get_font(&mut self) -> Vec<&mut Font> {
