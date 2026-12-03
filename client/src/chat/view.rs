@@ -4,7 +4,6 @@ use piston_window::*;
 
 use crate::{
     entities::model::UIEntityModel,
-    import::assets::SpeciesLibrary,
     ui::{
         font::Font,
         input_field::InputField,
@@ -18,7 +17,7 @@ use super::model::ChatMessage;
 use common::grpc_codegen::server_chat_event::Event as SEvent;
 use common::grpc_codegen::ChatEventType;
 use common::grpc_codegen::ServerEventType;
-use common::{constants::*, utils::get_timestamp};
+use common::{constants::*, utils::unix_timestamp_ms};
 
 impl TextAreaFormat for ChatMessage {
     fn colored_format(&self) -> (types::Color, String) {
@@ -59,8 +58,8 @@ impl TextWindowFormat for WindowChatMessage {
         ]
     }
 
-    fn offset(&self, species_lib: &SpeciesLibrary) -> [f64; 2] {
-        [0.0, species_lib.get_height_offset(&self.ui_model.species)]
+    fn offset(&self) -> [f64; 2] {
+        self.ui_model.render_offset
     }
 }
 
@@ -110,11 +109,10 @@ impl ChatGraphicView {
 
     /// If the given ChatMessage is a broadcast message and less than 200ms age, return true.
     fn is_recent_broadcast(msg: &&ChatMessage) -> bool {
-        let now = get_timestamp();
         match msg.event() {
             SEvent::ServerEvent(_) => false,
             SEvent::ChatEvent(c) => match ChatEventType::try_from(*c) {
-                Ok(ChatEventType::Broadcast) => (now - msg.time()) < 200,
+                Ok(ChatEventType::Broadcast) => (unix_timestamp_ms() - msg.time()) < 200,
                 _ => false,
             },
         }
@@ -196,8 +194,9 @@ impl ChatGraphicView {
     pub fn key_press(&mut self, args: &Button) -> Option<String> {
         self.chat_input.key_press(args);
 
-        if let Button::Keyboard(Key::Return) = args {
-            if self.chat_input.is_focus() {
+        match args {
+            Button::Keyboard(Key::Tab) => self.chat_input.set_focus(!self.chat_input.is_focus()),
+            Button::Keyboard(Key::Return) if self.chat_input.is_focus() => {
                 let user_input = self.chat_input.get_content();
                 if !user_input.is_empty() {
                     self.chat_input.clean();
@@ -205,10 +204,7 @@ impl ChatGraphicView {
                     return Some(user_input);
                 }
             }
-        }
-
-        if let Button::Keyboard(Key::Tab) = args {
-            self.chat_input.set_focus(!self.chat_input.is_focus());
+            _ => {}
         }
         None
     }

@@ -8,13 +8,9 @@ use piston_window::*;
 
 use crate::{
     chat::controller::ChatController,
-    entities::{
-        controller::EntityController,
-        model::{EntityModel, Player},
-    },
+    entities::{controller::EntityController, model::ClientEntity},
     states::{
-        game::Game,
-        game::GameCredentials,
+        game::{Game, GameCredentials},
         loading::{Loading, LoadingNextState},
         login::Login,
     },
@@ -22,65 +18,59 @@ use crate::{
     ui::font::Font,
 };
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub enum GameData {
     Login(String),
     Token(String),
     Message(String),
-    Player(Player),
-    Entities(Vec<EntityModel>),
+    Player(ClientEntity),
+    Entities(Vec<ClientEntity>),
 }
 
-pub trait GameState {
-    fn state_update(self: Box<Self>, window: &mut PistonWindow) -> Box<dyn GameState>;
+pub enum StateTransition {
+    Switch(Box<dyn GameState>),
+}
+
+pub trait GameComponent {
+    fn fonts(&mut self) -> Vec<&mut Font>;
+
     fn render(&mut self, evnt: &Event, window: &mut PistonWindow);
-
-    fn get_font(&mut self) -> Vec<&mut Font>;
-
-    /// Submits all text commands to be rendered.
-    /// Not calling this function may result in text rendered partially.
-    ///
-    /// Should be call once per frame. See implementation for more details.
-    fn font_flush(&mut self, evnt: &Event, window: &mut PistonWindow) {
-        window.draw_2d(evnt, |_, _, device| {
-            // This is necessary to execute each text drawing per frame
-            // flush documentation recomend to call it once per frame.
-            // That's why i have added this `font_flush` function
-            // to the GameState trait.
-            // Therefore the main loop within main.rs
-            // Handle this call once per frame, and then each state can totally forget about this detail.
-            self.get_font()
-                .iter_mut()
-                .for_each(|f| f.get().factory.encoder.flush(device));
-        });
-    }
-
-    fn handle_resize(&mut self, new_size: Size, max_width: usize, max_height: usize) -> Size {
-        let mut margin: Size = Size {
-            width: 0.0,
-            height: 0.0,
-        };
-        if new_size.width as usize >= max_width {
-            margin.width = ((new_size.width as usize - max_width) / 2) as f64;
-        } else {
-            margin.width = 0.0;
-        }
-
-        if new_size.height as usize >= max_height {
-            margin.height = ((new_size.height as usize - max_height) / 2) as f64;
-        } else {
-            margin.height = 0.0;
-        }
-        margin
-    }
-
-    fn resize_window(&mut self, args: &ResizeArgs);
-    fn update(&mut self, _args: &UpdateArgs, _delta_ts: u128) {}
+    fn update(&mut self, _delta_ts: u128) {}
+    fn fixed_update(&mut self, _delta_ts: u128) {}
     fn key_press(&mut self, _args: &Button) {}
     fn key_release(&mut self, _args: &Button) {}
     fn text_input(&mut self, _args: &String) {}
     fn mouse_cursor_args(&mut self, _args: &[f64; 2]) {}
     fn mouse_scroll_args(&mut self, _args: &[f64; 2]) {}
+    fn resize_window(&mut self, args: &ResizeArgs);
+
+    fn handle_resize(new_size: [f64; 2], max_width: usize, max_height: usize) -> Size
+    where
+        Self: Sized,
+    {
+        Size {
+            width: (new_size[0] as usize).saturating_sub(max_width) as f64 / 2.0,
+            height: (new_size[1] as usize).saturating_sub(max_height) as f64 / 2.0,
+        }
+    }
+
+    /// Submits all text commands to be rendered.
+    /// Not calling this function may result in text rendered partially.
+    ///
+    /// According to flush documentation:
+    ///
+    /// Calling flush too often however will result in a performance hit. It is generally recommended to call flush once per frame, when all draw calls have been made.
+    fn flush_fonts(&mut self, evnt: &Event, window: &mut PistonWindow) {
+        window.draw_2d(evnt, |_, _, device| {
+            self.fonts()
+                .iter_mut()
+                .for_each(|f| f.get().factory.encoder.flush(device));
+        });
+    }
+}
+
+pub trait GameState: GameComponent {
+    fn state_update(self: Box<Self>, window: &mut PistonWindow) -> StateTransition;
 }
 
 pub enum GameStateError {
@@ -188,14 +178,14 @@ impl StateFactory<Game> {
 
         let mut login: Option<String> = None;
         let mut token: Option<String> = None;
-        let mut player: Option<Player> = None;
-        let mut entities: Option<Vec<EntityModel>> = None;
+        let mut player: Option<ClientEntity> = None;
+        let mut entities: Option<Vec<ClientEntity>> = None;
 
-        game_data.iter().for_each(|gd| match gd {
+        game_data.into_iter().for_each(|gd| match gd {
             GameData::Login(l) => login = Some(l.to_owned()),
             GameData::Token(t) => token = Some(t.to_owned()),
-            GameData::Player(p) => player = Some(p.to_owned()),
-            GameData::Entities(e) => entities = Some(e.to_owned()),
+            GameData::Player(p) => player = Some(p),
+            GameData::Entities(e) => entities = Some(e),
             _ => {}
         });
 

@@ -1,11 +1,10 @@
-use std::path::Path;
+use std::{path::Path, time::Duration};
 
-use common::constants::{WINDOW_HEIGHT, WINDOW_WIDTH};
-use common::utils::get_timestamp;
+use common::constants::{GAME_MAX_FPS, GAME_UPS, WINDOW_HEIGHT, WINDOW_WIDTH};
 use piston_window::*;
 use states::{login::Login, GameState, StateFactory};
 
-use crate::interface::load_icon;
+use crate::{interface::load_icon, states::StateTransition};
 
 mod chat;
 mod entities;
@@ -18,12 +17,10 @@ mod ui;
 mod world;
 
 fn run_game() {
-    let opengl = OpenGL::V4_5;
-
     // Create a Glutin window.
     let mut window: PistonWindow =
         match WindowSettings::new("rpg", [WINDOW_WIDTH as u32, WINDOW_HEIGHT as u32])
-            .graphics_api(opengl)
+            .graphics_api(OpenGL::V4_5)
             .fullscreen(false)
             .exit_on_esc(false)
             .resizable(true)
@@ -36,6 +33,8 @@ fn run_game() {
             }
         };
 
+    window.set_ups(GAME_UPS.into());
+    window.set_max_fps(GAME_MAX_FPS.into());
     window
         .window
         .ctx
@@ -43,27 +42,14 @@ fn run_game() {
         .set_window_icon(Some(load_icon(Path::new("assets/interface/logo.png"))));
 
     let mut state: Box<dyn GameState> = StateFactory::<Login>::new(&mut window, None);
-    let mut ts: u128 = 0;
 
     while let Some(e) = window.next() {
-        state.render(&e, &mut window);
-        state.font_flush(&e, &mut window);
-
         if let Some(args) = e.press_args() {
             state.key_press(&args);
         }
 
         if let Some(args) = e.release_args() {
             state.key_release(&args);
-        }
-
-        if let Some(args) = e.resize_args() {
-            state.resize_window(&args);
-        }
-
-        if let Some(args) = e.update_args() {
-            state.update(&args, get_timestamp().saturating_sub(ts));
-            ts = get_timestamp();
         }
 
         if let Some(args) = e.text_args() {
@@ -77,7 +63,27 @@ fn run_game() {
         if let Some(args) = e.mouse_scroll_args() {
             state.mouse_scroll_args(&args);
         }
-        state = state.state_update(&mut window);
+
+        if let Some(args) = e.resize_args() {
+            state.resize_window(&args);
+        }
+
+        // Fixed update: at GAME_TICK_RATE per second
+        if let Some(args) = e.update_args() {
+            state.fixed_update(Duration::from_secs_f64(args.dt).as_millis());
+        }
+
+        // Rendering up to GAME_MAX_FPS FPS
+        if let Some(args) = e.render_args() {
+            state.update(Duration::from_secs_f64(args.ext_dt).as_millis());
+            state.render(&e, &mut window);
+            state.flush_fonts(&e, &mut window);
+        }
+
+        // Game State transition
+        state = match state.state_update(&mut window) {
+            StateTransition::Switch(new_state) => new_state,
+        }
     }
 }
 

@@ -63,7 +63,7 @@ impl Interface {
         vec![&mut self.font, self.map_info_area.font()]
     }
 
-    pub fn update(&mut self, _args: &UpdateArgs, delta_ts: u128, data: InterfaceUpdate) {
+    pub fn update(&mut self, delta_ts: u128, data: InterfaceUpdate) {
         self.delta_ts = delta_ts;
         self.map_info_area.update(
             delta_ts,

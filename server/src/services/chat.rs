@@ -15,8 +15,7 @@ use common::grpc_codegen::rpg_chat_server::RpgChat;
 use common::grpc_codegen::server_chat_event::Event;
 use common::grpc_codegen::{ChatEventType, ClientChatEvent, ServerChatEvent, ServerEventType};
 
-use crate::generics::match_for_io_error;
-use crate::services::utils::login_from_metadata;
+use crate::services::utils::{login_from_metadata, match_for_io_error};
 
 type ArcMutexHashMapClient = Arc<Mutex<HashMap<String, Sender<Result<ServerChatEvent, Status>>>>>;
 #[derive(Debug)]

@@ -6,7 +6,7 @@ use crate::{
     entities::controller::EntityController,
     import::assets::{load_hard_drawn_assets, UITexture},
     interface::{Interface, InterfaceUpdate},
-    states::{GameState, StateFactory},
+    states::{GameComponent, GameState, StateFactory, StateTransition},
     tasks::logout::LogoutTask,
     ui::font::Font,
     world::World,
@@ -66,18 +66,24 @@ impl Game {
 }
 
 impl GameState for Game {
-    fn state_update(self: Box<Self>, window: &mut PistonWindow) -> Box<dyn GameState> {
-        if self.logout {
-            let (login, token) = self.credentials.into_parts();
-            return StateFactory::<Loading>::new(
-                window,
-                LoadingNextState::Login,
-                Box::new(LogoutTask::new(login, token)),
-            );
-        }
-        self
-    }
+    fn state_update(self: Box<Self>, window: &mut PistonWindow) -> StateTransition {
+        let next_state = match self.logout {
+            false => self,
+            true => {
+                let (login, token) = self.credentials.into_parts();
+                StateFactory::<Loading>::new(
+                    window,
+                    LoadingNextState::Login,
+                    Box::new(LogoutTask::new(login, token)),
+                )
+            }
+        };
 
+        StateTransition::Switch(next_state)
+    }
+}
+
+impl GameComponent for Game {
     fn render(&mut self, evnt: &Event, window: &mut PistonWindow) {
         window.draw_2d(evnt, |_ctx, gl, _device| {
             clear(color::BLACK, gl);
@@ -90,7 +96,11 @@ impl GameState for Game {
         self.chat_controller.render(evnt, window);
     }
 
-    fn update(&mut self, args: &UpdateArgs, delta_ts: u128) {
+    fn fixed_update(&mut self, delta_ts: u128) {
+        self.ent_controller.fixed_update(delta_ts, &self.world);
+    }
+
+    fn update(&mut self, delta_ts: u128) {
         self.world
             .update(delta_ts, &self.ent_controller.player_map());
         self.ent_controller.update(delta_ts, &self.world);
@@ -102,7 +112,6 @@ impl GameState for Game {
             .map_or(String::default(), |map| map.1.info().to_string());
 
         self.interface.update(
-            args,
             delta_ts,
             InterfaceUpdate {
                 map_coord,
@@ -111,7 +120,7 @@ impl GameState for Game {
         );
         // Get players position from ent_controller and pass it to chat_controller.update
         self.chat_controller
-            .update(delta_ts, self.ent_controller.ui_entities_models());
+            .update(delta_ts, self.ent_controller.entities_ui_models());
     }
 
     fn key_press(&mut self, args: &Button) {
@@ -124,8 +133,6 @@ impl GameState for Game {
             }
         }
     }
-
-    fn key_release(&mut self, _args: &Button) {}
 
     fn text_input(&mut self, args: &String) {
         self.chat_controller.text_input(args);
@@ -141,19 +148,14 @@ impl GameState for Game {
     }
 
     fn resize_window(&mut self, args: &ResizeArgs) {
-        let window_size = Size {
-            width: args.window_size[0],
-            height: args.window_size[1],
-        };
-        println!("Client: Game: Resized: {:?}", window_size);
-        self.margin = self.handle_resize(window_size, MAP_WIDTH, GAME_HEIGHT);
+        self.margin = Self::handle_resize(args.window_size, MAP_WIDTH, GAME_HEIGHT);
         self.world.resize(&self.margin);
         self.ent_controller.resize(&self.margin);
         self.interface.resize(&self.margin);
         self.chat_controller.resize(&self.margin);
     }
 
-    fn get_font(&mut self) -> Vec<&mut Font> {
+    fn fonts(&mut self) -> Vec<&mut Font> {
         let mut game_fonts = vec![&mut self.font];
         game_fonts.append(&mut self.chat_controller.font());
         game_fonts.append(&mut self.ent_controller.font());

@@ -1,27 +1,32 @@
+use std::time::Duration;
+
 use common::{
     database::model::{bestiary::PgSpecies, monster::Monster},
     monster::MonsterHandler,
-    world::WorldImport,
+    world::WorldMap,
     CellCoord, MapCoord,
 };
 use rand::seq::IndexedRandom;
 use tokio::sync::mpsc::Sender;
 
-use crate::world::engine::{MonsterSpawn, WorldEngineComponent, WorldEvent};
+use crate::game::{
+    engine::GameEngineComponent,
+    events::{MonsterSpawn, GameEvent},
+};
 
 const LOG_PREFIX: &str = "Server: WorldEngine: Spawner: ";
 
 struct SpawnOrder {
     species: PgSpecies,
     running: bool,
-    timer: u128,
+    timer: Duration,
 }
 
 impl SpawnOrder {
-    fn spawn_time(&self) -> u128 {
+    fn spawn_time(&self) -> Duration {
         match self.species {
-            PgSpecies::Bouftou => 60000,
-            PgSpecies::Crabedoeuf => 30000,
+            PgSpecies::Bouftou => Duration::from_secs(60),
+            PgSpecies::Crabedoeuf => Duration::from_secs(30),
         }
     }
 
@@ -29,10 +34,10 @@ impl SpawnOrder {
         &mut self,
         handler: &mut MonsterHandler,
         map: MapCoord,
-        tx: &Sender<WorldEvent>,
-        world_importer: &WorldImport,
+        tx: &Sender<GameEvent>,
+        world_map: &WorldMap,
     ) -> bool {
-        let Some(map_data) = world_importer.atlas.get(&map) else {
+        let Some(map_data) = world_map.atlas.get(&map) else {
             tracing::warn!("{LOG_PREFIX} MonsterSpawn: {map:?} not found in atlas");
             return false;
         };
@@ -41,7 +46,7 @@ impl SpawnOrder {
         match handler.create(&self.species, map, cell) {
             Ok(monster) => {
                 self.running = false;
-                let mob_spawn_event = WorldEvent::MonsterSpawn(MonsterSpawn {
+                let mob_spawn_event = GameEvent::MonsterSpawn(MonsterSpawn {
                     map,
                     monster_id: monster.id,
                 });
@@ -59,13 +64,13 @@ impl SpawnOrder {
     }
 }
 
-const SPAWNER_UPDATE_RATE: u128 = 10000;
+const SPAWNER_UPDATE_RATE: Duration = Duration::from_secs(10);
 
 pub struct Spawner {
     species: Vec<PgSpecies>,
     map: MapCoord,
     number: usize,
-    update_timer: u128,
+    update_timer: Duration,
     spawn_orders: Vec<SpawnOrder>,
 }
 
@@ -76,7 +81,7 @@ impl Spawner {
             species,
             map,
             number: 4,
-            update_timer: 0,
+            update_timer: Duration::ZERO,
             spawn_orders: Vec::new(),
         }
     }
@@ -97,13 +102,13 @@ impl Spawner {
                     Some(species) => {
                         let order = SpawnOrder {
                             species: *species,
-                            timer: 0,
+                            timer: Duration::ZERO,
                             running: true,
                         };
                         tracing::info!(
                             "{LOG_PREFIX} {:?} will spawn in {}s",
                             order.species,
-                            order.spawn_time() / 1000
+                            order.spawn_time().as_secs()
                         );
                         self.spawn_orders.push(order);
                     }
@@ -113,27 +118,27 @@ impl Spawner {
     }
 }
 
-impl WorldEngineComponent for Spawner {
+impl GameEngineComponent for Spawner {
     fn update(
         &mut self,
-        delta_ts: u128,
+        tick: Duration,
         handler: &mut MonsterHandler,
-        tx: &Sender<WorldEvent>,
-        world_importer: &WorldImport,
+        tx: &Sender<GameEvent>,
+        world_map: &WorldMap,
     ) {
         if self.update_timer > SPAWNER_UPDATE_RATE {
-            self.update_timer = 0;
+            self.update_timer = Duration::ZERO;
             self.update_spawn_orders(handler);
         } else {
-            self.update_timer += delta_ts;
+            self.update_timer += tick;
         }
         // Update all spawn orders timer, and, when timer is reached
         // spawn the associated monster on the map
         for order in self.spawn_orders.iter_mut() {
             if order.timer > order.spawn_time() {
-                order.spawn(handler, self.map, tx, world_importer);
+                order.spawn(handler, self.map, tx, world_map);
             } else {
-                order.timer += delta_ts;
+                order.timer += tick;
             }
         }
         // Drop all outdated orders

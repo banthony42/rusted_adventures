@@ -1,76 +1,59 @@
-use std::{collections::HashMap, sync::Arc};
+use std::collections::{HashMap, VecDeque};
 
 use piston::{Button, MouseButton, Size};
 use piston_window::PistonWindow;
 
 use crate::{
-    entities::model::{EntityModel, Playable, Player, UIEntityModel, UpdateInformation},
-    import::assets::load_assets,
+    entities::{
+        client::EntityClientError,
+        model::{ClientEntity, UIEntityModel},
+    },
     states::game::GameCredentials,
     ui::font::Font,
     world::{MapData, World},
 };
 
-use super::{client::EntityClient, model::IEntity, view::EntityView};
+use super::{client::EntityClient, view::EntityView};
 
 use common::{
     constants::*,
-    grpc_codegen::{
-        client_entity_event::Event::{PNewCell, PNewDest, PNewMap},
-        PlayerNewCell, PlayerNewDest, PlayerNewMap,
-    },
+    entities::{player::PlayerType, traits::GameEntity},
+    network::events::ServerEvent,
     path_finding::{astar::AStar, PathFinder, PathFindingStrategy},
-    CellCoord, Orientation,
-};
-use common::{
-    grpc_codegen::{ClientEntityEvent, Coord, Location},
-    MapCoord,
+    CellCoord, MapCoord,
 };
 
-use tokio::sync::Mutex;
-
-enum EntityOperation {
-    Idle,
-    ClearEntities,
-}
+// TODO: Ensure all channels used are handling correctly Disconnected Error
 
 pub struct EntityController {
-    player: Player,
-    entities: Arc<Mutex<Vec<Box<dyn IEntity>>>>,
-    operations: EntityOperation,
+    player: ClientEntity,
+    entities: Vec<ClientEntity>, // TODO: change collection to HashMap id:entity
     path_finder: PathFinder<AStar>,
     view: EntityView,
     mouse_pos: [f64; 2],
     pub margin: Size,
     client: EntityClient,
+    client_messages: VecDeque<ServerEvent>,
 }
 
 impl EntityController {
     pub fn new(
         credentials: GameCredentials,
-        player: Player,
-        entities: Vec<EntityModel>,
+        player: ClientEntity,
+        entities: Vec<ClientEntity>,
         window: &mut PistonWindow,
     ) -> Self {
-        let assets = load_assets(window);
-        let am_entities = Arc::new(Mutex::new(
-            entities
-                .iter()
-                .map(|e| -> Box<dyn IEntity> { Box::new(e.clone()) })
-                .collect(),
-        ));
-
         let mut client = EntityClient::new(credentials);
-        client.run(am_entities.clone());
+        client.run();
 
         EntityController {
             client,
-            operations: EntityOperation::Idle,
-            path_finder: PathFinder::new(AStar::new()),
-            mouse_pos: [0.0, 0.0],
-            view: EntityView::new(assets, window),
-            entities: am_entities,
+            client_messages: VecDeque::default(),
+            entities,
             player,
+            mouse_pos: [0.0, 0.0],
+            path_finder: PathFinder::new(AStar::new()),
+            view: EntityView::new(window),
             margin: Size {
                 width: 0.0,
                 height: 0.0,
@@ -83,112 +66,78 @@ impl EntityController {
     }
 
     pub fn player_map(&self) -> MapCoord {
-        self.player.entity().get_map()
+        self.player.model().position.map
     }
 
     /// Foreach entities handled in this controller, gather data for interface rendering.
     ///
     /// This function is best effort, if a data can't be retrieve for an entity
     /// then it will be no entry in the HashMap for this entity.
-    pub fn ui_entities_models(&self) -> HashMap<String, UIEntityModel> {
-        let mut ui_models = HashMap::from([(
-            self.player.entity().get_name().clone(),
-            self.player.entity().get_ui_model(),
-        )]);
+    pub fn entities_ui_models(&self) -> HashMap<String, UIEntityModel> {
+        let mut ui_models =
+            HashMap::from([(self.player.model().name().clone(), self.player.ui_model())]);
 
-        if let Ok(entities) = self.entities.try_lock() {
-            for entity in entities.iter() {
-                ui_models.insert(entity.get_name().clone(), entity.get_ui_model());
-            }
+        for entity in self.entities.iter() {
+            ui_models.insert(entity.model().name().clone(), entity.ui_model());
         }
+
         ui_models
     }
 
     pub fn render(&mut self, evnt: &piston::Event, window: &mut PistonWindow) {
-        self.view.render(evnt, window, self.player.entity());
-
-        if let Ok(entities) = self.entities.try_lock() {
-            entities.iter().for_each(|entity| {
-                self.view.render(evnt, window, entity.as_ref());
-            });
-        } else {
-            dbg!("EntityController::render : fail to obtain entities model lock ...");
-        }
+        self.view.render(evnt, window, &self.player);
+        self.entities.iter().for_each(|entity| {
+            self.view.render(evnt, window, entity);
+        });
     }
 
-    fn create_player_move_event(
-        map: MapCoord,
-        cell: CellCoord,
-        update_info: UpdateInformation,
-    ) -> ClientEntityEvent {
-        let location = Location {
-            map: Some(Coord {
-                x: map.x as i64,
-                y: map.y as i64,
-            }),
-            cell: Some(Coord {
-                x: cell.x,
-                y: cell.y,
-            }),
-        };
+    pub fn fixed_update(&mut self, delta_ts: u128, world: &World) {
+        while let Some(message) = self.client_messages.pop_front() {
+            match message {
+                ServerEvent::Spawn(entity_type) => self.entities.push(entity_type.into()),
+                ServerEvent::Despawn(uuid) => self.entities.retain(|e| !e.model().uuid().eq(&uuid)),
+                ServerEvent::Move(uuid, position) => {
+                    self.entities
+                        .iter_mut()
+                        .filter(|entity| uuid.eq(entity.model().uuid()))
+                        // Set a new destination therefore the new path will be compute at the next update call
+                        .for_each(|entity| {
+                            let Some(map) = world.world.get(&position.map) else {
+                                return;
+                            };
 
-        let event = match update_info {
-            UpdateInformation::Map => PNewMap(PlayerNewMap {
-                map: Some(location),
-            }),
-            UpdateInformation::Cell => PNewCell(PlayerNewCell {
-                cell: Some(location),
-            }),
-            UpdateInformation::Dest => PNewDest(PlayerNewDest {
-                destination: Some(location),
-            }),
-        };
+                            if self.path_finder.compute(
+                                entity.model().position.cell,
+                                position.cell,
+                                &map.collider_map,
+                            ) {
+                                entity.model_mut().path = Some(self.path_finder.get_path());
+                            }
+                        });
+                }
+                ServerEvent::AcceptedPath(seq, positions) => todo!(),
+            }
+        }
 
-        ClientEntityEvent { event: Some(event) }
+        self.player.update(delta_ts);
+        self.entities.iter_mut().for_each(|entity| {
+            entity.update(delta_ts);
+        });
     }
 
     pub fn update(&mut self, delta_ts: u128, world: &World) {
-        self.view.update(delta_ts, self.player.entity_mut());
-
-        if let Some(update_info) = self.player.entity_mut().update(delta_ts, world) {
-            if update_info == UpdateInformation::Map {
-                self.operations = EntityOperation::ClearEntities;
-            }
-            // Send a LocationType::NewMap to the server
-            // Server will reply with all new entities present on new map (EntitySpawnEvent)
-            let evt = Self::create_player_move_event(
-                self.player.entity().get_map(),
-                self.player.entity().get_cell(),
-                update_info,
-            );
-            self.client.send_client_event(evt);
+        // Read server events from client channels, store it to be processed in fixed_update
+        match self.client.receive_events() {
+            Ok(server_event) => self.client_messages.push_back(server_event),
+            Err(EntityClientError::CommunicationBreak) => self.client.run(),
+            Err(EntityClientError::NoEvent) => {}
         }
 
-        if let Ok(mut entities) = self.entities.try_lock() {
-            match self.operations {
-                EntityOperation::ClearEntities => entities.clear(),
-                EntityOperation::Idle => {}
-            }
-            self.operations = EntityOperation::Idle;
+        self.view.update(delta_ts, &mut self.player);
 
-            entities.iter_mut().for_each(|entity| {
-                entity.update(delta_ts, world);
-                self.view.update(delta_ts, entity.as_mut());
-
-                if let Some(map_data) = world.world.get(&self.player.entity().get_map()) {
-                    if let Some(new_destination) = entity.consume_destination() {
-                        self.path_finder.compute(
-                            entity.get_cell(),
-                            new_destination,
-                            &map_data.collider_map,
-                        );
-                        entity.set_path(self.path_finder.get_path(), None);
-                    }
-                }
-            });
-        } else {
-            dbg!("EntityController::update : fail to obtain entities model lock ...");
-        }
+        self.entities.iter_mut().for_each(|entity| {
+            self.view.update(delta_ts, entity);
+        });
     }
 
     pub fn resize(&mut self, margin: &Size) {
@@ -201,61 +150,47 @@ impl EntityController {
     }
 
     pub fn key_press(&mut self, args: &Button, world: &HashMap<MapCoord, MapData>) {
-        if let &Button::Keyboard(key) = args {
-            // Call simple gRPC to request server on spell launch
-            // succeess -> feedback or simulate spell
-            // failure -> feedback
-            match key {
-                piston::Key::D1 => self.player.spell_1(),
-                piston::Key::D2 => self.player.spell_2(),
-                _ => {}
-            }
-        }
+        match args {
+            Button::Keyboard(piston::Key::D1) => match self.player.class() {
+                Ok(PlayerType::Mage(m)) => m.classes.fireball(),
+                Ok(PlayerType::Warrior(w)) => w.classes.charge(),
+                Err(err) => println!("{err}"),
+            },
+            Button::Keyboard(piston::Key::D2) => match self.player.class() {
+                Ok(PlayerType::Mage(m)) => m.classes.ice_trap(),
+                Ok(PlayerType::Warrior(w)) => w.classes.absorption(),
+                Err(err) => println!("{err}"),
+            },
+            Button::Mouse(MouseButton::Left) => {
+                let mouse_x = (self.mouse_pos[0] - self.margin.width) as i64;
+                let mouse_y = (self.mouse_pos[1] - self.margin.height) as i64;
 
-        if let Button::Mouse(MouseButton::Left) = args {
-            let mouse_x = (self.mouse_pos[0] - self.margin.width) as i64;
-            let mouse_y = (self.mouse_pos[1] - self.margin.height) as i64;
+                if !MAP_WIDTH_RANGE.contains(&mouse_x) || !MAP_HEIGHT_RANGE.contains(&mouse_y) {
+                    return;
+                }
 
-            if !MAP_WIDTH_RANGE.contains(&mouse_x) || !MAP_HEIGHT_RANGE.contains(&mouse_y) {
-                return;
-            }
+                let destination = CellCoord {
+                    x: mouse_x / 64,
+                    y: mouse_y / 64,
+                }
+                .limit();
+                let position = self.player.model().position.clone();
+                if let Some(map_data) = world.get(&position.map) {
+                    if self
+                        .path_finder
+                        .compute(position.cell, destination, &map_data.collider_map)
+                    {
+                        // Request server with new destination
+                        if self.client.request_path(position, destination).is_err() {
+                            self.client.run();
+                        }
 
-            let destination = CellCoord {
-                x: mouse_x / 64,
-                y: mouse_y / 64,
-            }
-            .limit();
-
-            let next_map_x: Option<Orientation> = match mouse_x {
-                x if x > MAP_EAST_LIMIT as i64 => Some(Orientation::Est),
-                x if x < MAP_CHANGE_LIMIT as i64 => Some(Orientation::West),
-                _ => None,
-            };
-            let next_map_y: Option<Orientation> = match mouse_y {
-                y if y > MAP_SOUTH_LIMIT as i64 => Some(Orientation::South),
-                y if y < MAP_CHANGE_LIMIT as i64 => Some(Orientation::North),
-                _ => None,
-            };
-
-            if let Some(map_data) = world.get(&self.player.entity().get_map()) {
-                let path_found = self.path_finder.compute(
-                    self.player.entity().get_cell(),
-                    destination,
-                    &map_data.collider_map,
-                );
-                if path_found {
-                    self.player
-                        .entity_mut()
-                        .set_path(self.path_finder.get_path(), next_map_x.or(next_map_y));
-
-                    let evt = Self::create_player_move_event(
-                        self.player.entity().get_map(),
-                        destination,
-                        UpdateInformation::Dest,
-                    );
-                    self.client.send_client_event(evt);
+                        // Meanwhile, set computed path to start the move animation (client prediction)
+                        self.player.model_mut().path = Some(self.path_finder.get_path());
+                    }
                 }
             }
+            _ => {}
         }
     }
 }

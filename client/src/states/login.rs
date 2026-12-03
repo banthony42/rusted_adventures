@@ -6,7 +6,7 @@ use piston_window::*;
 use common::constants::{WINDOW_HEIGHT, WINDOW_WIDTH};
 
 use super::loading::{Loading, LoadingNextState};
-use crate::states::{GameState, StateFactory};
+use crate::states::{GameComponent, GameState, StateFactory, StateTransition};
 
 pub struct Login {
     login: bool,
@@ -67,20 +67,24 @@ impl Login {
 }
 
 impl GameState for Login {
-    fn state_update(self: Box<Self>, window: &mut PistonWindow) -> Box<dyn GameState> {
-        if self.login {
-            return StateFactory::<Loading>::new(
+    fn state_update(self: Box<Self>, window: &mut PistonWindow) -> StateTransition {
+        let next_state = match self.login {
+            false => self,
+            true => StateFactory::<Loading>::new(
                 window,
                 LoadingNextState::Game,
                 Box::new(ConnectionTask::new(
                     self.username.get_content(),
                     self.password.get_content(),
                 )),
-            );
-        }
-        self
-    }
+            ),
+        };
 
+        StateTransition::Switch(next_state)
+    }
+}
+
+impl GameComponent for Login {
     fn render(&mut self, evnt: &Event, window: &mut PistonWindow) {
         window.draw_2d(evnt, |_ctx, gl, _device| {
             clear(color::BLACK, gl);
@@ -120,7 +124,7 @@ impl GameState for Login {
         self.password.render(evnt, window);
     }
 
-    fn update(&mut self, _args: &UpdateArgs, delta_ts: u128) {
+    fn update(&mut self, delta_ts: u128) {
         self.username.update(delta_ts);
         self.password.update(delta_ts);
     }
@@ -139,44 +143,30 @@ impl GameState for Login {
         self.username.key_press(args);
         self.password.key_press(args);
 
-        if let &Button::Keyboard(key) = args {
-            match key {
-                piston::Key::Tab => {
-                    if self.username.is_focus() {
-                        self.username.set_focus(false);
-                        self.password.set_focus(true);
-                    } else if self.password.is_focus() {
-                        self.password.set_focus(false);
-                        self.username.set_focus(true);
-                    } else {
-                        self.username.set_focus(true);
-                    }
+        match args {
+            Button::Keyboard(piston::Key::Return) => self.login = self.should_connect_user(),
+            Button::Keyboard(piston::Key::Tab) => {
+                if self.username.is_focus() {
+                    self.username.set_focus(false);
+                    self.password.set_focus(true);
+                } else if self.password.is_focus() {
+                    self.password.set_focus(false);
+                    self.username.set_focus(true);
+                } else {
+                    self.username.set_focus(true);
                 }
-                piston::Key::Return => self.login = self.should_connect_user(),
-                _ => {}
             }
+            _ => {}
         }
     }
 
     fn resize_window(&mut self, args: &ResizeArgs) {
-        let window_width = args.window_size[0];
-        let window_height = args.window_size[1];
-        println!("Client: Login: Resized: {window_width}x{window_height}");
-
-        self.margin = self.handle_resize(
-            Size {
-                width: window_width,
-                height: window_height,
-            },
-            WINDOW_WIDTH,
-            WINDOW_HEIGHT,
-        );
-
+        self.margin = Self::handle_resize(args.window_size, WINDOW_WIDTH, WINDOW_HEIGHT);
         self.username.resize(&self.margin);
         self.password.resize(&self.margin);
     }
 
-    fn get_font(&mut self) -> Vec<&mut Font> {
+    fn fonts(&mut self) -> Vec<&mut Font> {
         vec![&mut self.font, self.username.font(), self.password.font()]
     }
 }

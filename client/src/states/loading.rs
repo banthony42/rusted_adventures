@@ -8,9 +8,11 @@ use tokio::runtime::{Builder, Runtime};
 use tokio::task::JoinHandle;
 use tokio::time::{sleep, Duration};
 
+use crate::states::GameComponent;
 use crate::states::GameData;
 use crate::states::GameState;
 use crate::states::StateFactory;
+use crate::states::StateTransition;
 use crate::tasks::task::TaskData;
 use crate::tasks::task::TaskInterface;
 use crate::ui::font::Font;
@@ -84,32 +86,38 @@ const PROGRESS_BAR_HEIGHT: f64 = WINDOW_HEIGHT as f64 / 2.0;
 const LOGIN_TITLE_POS: [f64; 2] = [WINDOW_WIDTH_CENTER as f64, PROGRESS_BAR_HEIGHT - 20.0];
 
 impl GameState for Loading {
-    fn state_update(self: Box<Self>, window: &mut PistonWindow) -> Box<dyn GameState> {
+    fn state_update(self: Box<Self>, window: &mut PistonWindow) -> StateTransition {
         // timeout + 100 => keep displaying progress bar during 100ms when it reached it's maximum
         if !self.task.is_finished() || self.progress < self.timeout + 100 {
-            return self;
+            return StateTransition::Switch(self);
         }
 
-        let fetch_data = self.task_data.lock().unwrap();
-        let game_data = Some(fetch_data.data.clone());
+        let task = self.task_data.lock().unwrap();
+        let data = task.data.clone();
 
-        match fetch_data.success {
+        let next_state = match task.success {
+            false => StateFactory::<Login>::new(window, Some(data)),
             true => match self.next_state {
-                LoadingNextState::Login => StateFactory::<Login>::new(window, game_data),
-                LoadingNextState::Game => match StateFactory::<Game>::new(window, game_data) {
-                    Ok(new_state) => new_state,
-                    // On any error while creating the Game state
-                    // Fallback to Login state with an error message.
-                    Err(err) => StateFactory::<Login>::new(
-                        window,
-                        Some(vec![GameData::Message(err.to_string())]),
-                    ),
-                },
+                LoadingNextState::Login => StateFactory::<Login>::new(window, Some(data)),
+                LoadingNextState::Game => {
+                    match StateFactory::<Game>::new(window, Some(data)) {
+                        Ok(new_state) => new_state,
+                        // On any error while creating the Game state
+                        // Fallback to Login state with an error message.
+                        Err(err) => StateFactory::<Login>::new(
+                            window,
+                            Some(vec![GameData::Message(err.to_string())]),
+                        ),
+                    }
+                }
             },
-            false => StateFactory::<Login>::new(window, game_data),
-        }
-    }
+        };
 
+        StateTransition::Switch(next_state)
+    }
+}
+
+impl GameComponent for Loading {
     fn render(&mut self, evnt: &Event, window: &mut PistonWindow) {
         window.draw_2d(evnt, |_ctx, gl, _device| {
             clear(color::BLACK, gl);
@@ -156,7 +164,7 @@ impl GameState for Loading {
         );
     }
 
-    fn update(&mut self, _args: &UpdateArgs, _delta_ts: u128) {
+    fn fixed_update(&mut self, _delta_ts: u128) {
         if self.task.is_finished() {
             self.progress += _delta_ts * 20; // quickly increase progress bar to it's maximum
         } else {
@@ -169,38 +177,10 @@ impl GameState for Loading {
     }
 
     fn resize_window(&mut self, args: &ResizeArgs) {
-        let window_width = args.window_size[0];
-        let window_height = args.window_size[1];
-        self.margin = self.handle_resize(
-            Size {
-                width: window_width,
-                height: window_height,
-            },
-            WINDOW_WIDTH,
-            WINDOW_HEIGHT,
-        );
+        self.margin = Self::handle_resize(args.window_size, WINDOW_WIDTH, WINDOW_HEIGHT);
     }
 
-    fn handle_resize(&mut self, new_size: Size, max_width: usize, max_height: usize) -> Size {
-        let mut margin: Size = Size {
-            width: 0.0,
-            height: 0.0,
-        };
-        if new_size.width as usize >= max_width {
-            margin.width = ((new_size.width as usize - max_width) / 2) as f64;
-        } else {
-            margin.width = 0.0;
-        }
-
-        if new_size.height as usize >= max_height {
-            margin.height = ((new_size.height as usize - max_height) / 2) as f64;
-        } else {
-            margin.height = 0.0;
-        }
-        margin
-    }
-
-    fn get_font(&mut self) -> Vec<&mut Font> {
+    fn fonts(&mut self) -> Vec<&mut Font> {
         vec![&mut self.font]
     }
 }
