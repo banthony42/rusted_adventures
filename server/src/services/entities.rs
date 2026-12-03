@@ -20,9 +20,8 @@ use common::grpc_codegen::{
 use common::network::ServerEntityEventExtension;
 use tracing::instrument;
 
-use crate::generics::match_for_io_error;
-use crate::services::utils::login_from_metadata;
-use crate::world::engine::{EntityNetEvent, WorldEvent};
+use crate::game::events::{EntityNetEvent, GameEvent};
+use crate::services::utils::{login_from_metadata, match_for_io_error};
 
 #[derive(Debug)]
 struct RpgEntityEvent {
@@ -200,7 +199,7 @@ pub struct RpgEntityService {
 // }
 
 impl RpgEntityService {
-    pub fn new(mut wrx_to_net: Receiver<WorldEvent>, ntx_to_world: Sender<EntityNetEvent>) -> Self {
+    pub fn new(mut grx_to_net: Receiver<GameEvent>, ntx_to_game: Sender<EntityNetEvent>) -> Self {
         let (event_tx, mut event_rx) = mpsc::channel::<RpgEntityEvent>(10);
 
         let clients = Arc::new(Mutex::new(HashMap::<String, EntityEventSender>::new()));
@@ -217,7 +216,7 @@ impl RpgEntityService {
                     }
                 };
 
-                let _ = ntx_to_world.send(channel_event).await.inspect_err(|err| {
+                let _ = ntx_to_game.send(channel_event).await.inspect_err(|err| {
                     tracing::error!("RpgEntityService: failed to transmit RequestPath: {err}")
                 });
             }
@@ -228,9 +227,9 @@ impl RpgEntityService {
         // WorldEvent on each concerned connected players.
         tokio::spawn(async move {
             let mut connection = Database::new().establish_connection();
-            while let Some(receive) = wrx_to_net.recv().await {
+            while let Some(receive) = grx_to_net.recv().await {
                 match receive {
-                    WorldEvent::MonsterMove(data) => {
+                    GameEvent::MonsterMove(data) => {
                         let players = match Character::read_by_map(&mut connection, data.map.into())
                         {
                             Ok(players) => players,
@@ -252,7 +251,7 @@ impl RpgEntityService {
                             }
                         }
                     }
-                    WorldEvent::MonsterSpawn(data) => {
+                    GameEvent::MonsterSpawn(data) => {
                         // Retrieve players located where the event occured
                         let players = match Character::read_by_map(&mut connection, data.map.into())
                         {

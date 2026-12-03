@@ -1,3 +1,5 @@
+use std::{ops::Range, time::Duration};
+
 use common::{
     database::model::{location::UpdateLocation, monster::Monster, EntityIdentifiable},
     monster::MonsterHandler,
@@ -6,28 +8,40 @@ use common::{
 };
 use tokio::sync::mpsc::Sender;
 
-use crate::world::engine::{MonsterMove, WorldEngineComponent, WorldEvent};
+use crate::game::{
+    engine::GameEngineComponent,
+    events::{MonsterMove, GameEvent},
+};
 
 type BehaviourTaskCallback =
-    Box<dyn Fn(i32, &mut MonsterHandler, &Sender<WorldEvent>, &WorldMap) -> bool + Send + 'static>;
+    Box<dyn Fn(i32, &mut MonsterHandler, &Sender<GameEvent>, &WorldMap) -> bool + Send + 'static>;
 
 const LOG_PREFIX: &str = "Server: WorldEngine: Behaviour:";
-const BEHAVIOUR_UPDATE_RATE: u128 = 10000;
-const MOVE_BEHAVIOUR_RATE: u128 = 8000;
 const MONSTER_PM: i64 = 5;
+
+#[derive(Clone)]
+enum BehaviourTaskInterval {
+    Range(Range<u64>),
+}
 
 struct BehaviourTask {
     monster_id: i32,
-    timer: u128,
     running: bool,
+    timer: Duration,
+    interval: BehaviourTaskInterval,
     callback: BehaviourTaskCallback,
 }
 
 impl BehaviourTask {
-    fn new(monster_id: i32, callback: BehaviourTaskCallback) -> Self {
+    fn new(
+        monster_id: i32,
+        callback: BehaviourTaskCallback,
+        interval: BehaviourTaskInterval,
+    ) -> Self {
         let mut task = BehaviourTask {
             monster_id,
-            timer: 0,
+            interval,
+            timer: Duration::ZERO,
             running: true,
             callback,
         };
@@ -36,13 +50,15 @@ impl BehaviourTask {
     }
 
     fn reset_timer(&mut self) {
-        self.timer = rand::random_range(MOVE_BEHAVIOUR_RATE / 2..MOVE_BEHAVIOUR_RATE);
+        self.timer = match self.interval.clone() {
+            BehaviourTaskInterval::Range(range) => Duration::from_millis(rand::random_range(range)),
+        }
     }
 
     fn execute(
         &mut self,
         handler: &mut MonsterHandler,
-        world_tx: &Sender<WorldEvent>,
+        world_tx: &Sender<GameEvent>,
         world_map: &WorldMap,
     ) {
         self.running = (self.callback)(self.monster_id, handler, world_tx, world_map);
@@ -55,7 +71,7 @@ impl BehaviourTask {
 fn move_behaviour(
     monster_id: i32,
     handler: &mut MonsterHandler,
-    world_tx: &Sender<WorldEvent>,
+    world_tx: &Sender<GameEvent>,
     world_map: &WorldMap,
 ) -> bool {
     let monster = match Monster::read_info(&mut handler.connection, &monster_id) {
@@ -129,7 +145,7 @@ fn move_behaviour(
     }
 
     // send MonsterMove event through tx
-    let move_event = WorldEvent::MonsterMove(MonsterMove {
+    let move_event = GameEvent::MonsterMove(MonsterMove {
         identifier: monster.identifier(),
         destination: Position {
             map: monster.map.into(),
@@ -148,14 +164,16 @@ fn move_behaviour(
 
 pub struct BehaviourHandler {
     tasks: Vec<BehaviourTask>,
-    timer: u128,
+    timer: Duration,
+    rate: Duration,
 }
 
 impl BehaviourHandler {
     pub fn new() -> Self {
         BehaviourHandler {
+            rate: Duration::from_secs(10),
             tasks: Vec::new(),
-            timer: 0,
+            timer: Duration::ZERO,
         }
     }
 
@@ -170,17 +188,17 @@ impl BehaviourHandler {
     }
 }
 
-impl WorldEngineComponent for BehaviourHandler {
+impl GameEngineComponent for BehaviourHandler {
     fn update(
         &mut self,
-        delta_ts: u128,
+        tick: Duration,
         handler: &mut MonsterHandler,
-        tx: &Sender<WorldEvent>,
+        tx: &Sender<GameEvent>,
         world_map: &WorldMap,
     ) {
         // Periodically load Monsters from DB
         // Create behaviours (timer + callback) for each monster.id
-        if self.timer > BEHAVIOUR_UPDATE_RATE {
+        if self.timer > self.rate {
             if let Ok(monsters) = Monster::read_all(&mut handler.connection) {
                 // Drop all BehaviourTask associated to inexistant monster id in DB
                 self.tasks.retain(|task| {
@@ -189,23 +207,27 @@ impl WorldEngineComponent for BehaviourHandler {
                         .any(|monster| monster.id.eq(&task.monster_id))
                 });
 
-                // Create BehaviourTask for each monster id not already registered
+                // Create Move BehaviourTask for each monster id not already registered
                 for monster in monsters.iter() {
                     if !self.task_exist_with(monster.id) {
-                        self.add(BehaviourTask::new(monster.id, Box::new(move_behaviour)));
+                        self.add(BehaviourTask::new(
+                            monster.id,
+                            Box::new(move_behaviour),
+                            BehaviourTaskInterval::Range(4000..8000),
+                        ));
                     }
                 }
             }
-            self.timer = 0;
+            self.timer = Duration::ZERO;
         } else {
-            self.timer += delta_ts;
+            self.timer += tick;
         }
 
         for task in self.tasks.iter_mut() {
-            if task.timer == 0 {
+            if task.timer == Duration::ZERO {
                 task.execute(handler, tx, world_map);
             } else {
-                task.timer = task.timer.saturating_sub(delta_ts);
+                task.timer = task.timer.saturating_sub(tick);
             }
         }
         // Drop all finished BehaviourTasks

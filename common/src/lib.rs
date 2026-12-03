@@ -27,7 +27,7 @@ pub mod grpc_codegen {
 }
 
 pub mod constants {
-    use std::ops::Range;
+    use std::{ops::Range, time::Duration};
 
     // Map and Interface size
     // Add check after loading map and gui, if size differ from const stop the program
@@ -83,7 +83,8 @@ pub mod constants {
     pub const SERVER_ENDPOINT: &str = "http://127.0.0.1:2121";
     pub const CHAT_SERVER_ENDPOINT: &str = "http://127.0.0.1:2121";
 
-    pub const GAME_TICK_RATE: u8 = 60;
+    pub const GAME_UPS: u8 = 60;
+    pub const GAME_TICK: Duration = Duration::from_nanos(1_000_000_000 / GAME_UPS as u64);
     pub const GAME_MAX_FPS: u8 = 144;
 }
 

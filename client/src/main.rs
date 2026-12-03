@@ -1,6 +1,6 @@
 use std::{path::Path, time::Duration};
 
-use common::constants::{GAME_MAX_FPS, GAME_TICK_RATE, WINDOW_HEIGHT, WINDOW_WIDTH};
+use common::constants::{GAME_MAX_FPS, GAME_UPS, WINDOW_HEIGHT, WINDOW_WIDTH};
 use piston_window::*;
 use states::{login::Login, GameState, StateFactory};
 
@@ -33,7 +33,7 @@ fn run_game() {
             }
         };
 
-    window.set_ups(GAME_TICK_RATE.into());
+    window.set_ups(GAME_UPS.into());
     window.set_max_fps(GAME_MAX_FPS.into());
     window
         .window

@@ -16,26 +16,27 @@ use services::authenticate::RpgAuthenticateService;
 use tonic::{Request, Status};
 
 use tracing_subscriber::EnvFilter;
-use world::engine::{WorldEngine, WorldEvent};
 
-use crate::world::engine::EntityNetEvent;
+use crate::game::{
+    engine::GameEngine,
+    events::{EntityNetEvent, GameEvent},
+};
 
 pub mod proto {
     pub(crate) const FILE_DESCRIPTOR_SET: &[u8] =
         include_bytes!("../../common/grpc_codegen/rpg_services_descriptor.bin");
 }
 
-mod generics;
+mod game;
 mod services;
-mod world;
 
-fn run_world_engine_on_another_thread() -> (Receiver<WorldEvent>, Sender<EntityNetEvent>) {
-    let (mut world_engine, world_rx, net_tx_to_world) = WorldEngine::new();
+fn run_world_engine_on_another_thread() -> (Receiver<GameEvent>, Sender<EntityNetEvent>) {
+    let (mut game_engine, game_rx, net_tx_to_game) = GameEngine::new();
     thread::spawn(move || {
-        world_engine.run();
+        game_engine.run();
     });
 
-    (world_rx, net_tx_to_world)
+    (game_rx, net_tx_to_game)
 }
 
 fn auth_interceptor(req: Request<()>) -> Result<Request<()>, Status> {
@@ -90,7 +91,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // But again, the goal of the project is to learn rust, and i want to avoid
     // heavy setup configuration / prerequisite.
     // In addition i already know redis, where i totally discover and learn SQL like DB.
-    let (wrx_to_net, ntx_to_world) = run_world_engine_on_another_thread();
+    let (grx_to_net, ntx_to_game) = run_world_engine_on_another_thread();
 
     // Run tonic gRPC server
     let addr = "0.0.0.0:2121".parse()?;
@@ -118,7 +119,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             auth_interceptor,
         ))
         .add_service(RpgEntityServer::with_interceptor(
-            RpgEntityService::new(wrx_to_net, ntx_to_world),
+            RpgEntityService::new(grx_to_net, ntx_to_game),
             auth_interceptor,
         ))
         .serve(addr)
